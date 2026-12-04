@@ -8,6 +8,7 @@ import app.calmtv.launcher.data.AppInfo
 import app.calmtv.launcher.data.AppRepository
 import app.calmtv.launcher.data.CardSize
 import app.calmtv.launcher.data.ChannelInfo
+import app.calmtv.launcher.data.Diagnostics
 import app.calmtv.launcher.data.Packages
 import app.calmtv.launcher.data.PrefsStore
 import app.calmtv.launcher.data.Program
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, APPS, SETTINGS }
+enum class Screen { HOME, APPS, SETTINGS, DIAGNOSTICS }
 
 sealed interface Overlay {
     data object AddRow : Overlay
@@ -47,6 +48,9 @@ data class UiState(
     val showHidden: Boolean = false,
     val tizenTubeInstalled: Boolean = false,
     val youtubeInstalled: Boolean = false,
+    val diagnostics: Diagnostics? = null,
+    /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
+    val lastNudgeAt: Long = 0L,
     /** Bumped to ask the home screen to put focus back on its first item. */
     val focusHomeToken: Int = 0,
 ) {
@@ -174,6 +178,19 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (!force && now - lastNudge < 10 * 60 * 1000L) return
         lastNudge = now
         tv.requestPublish(Packages.YOUTUBE)
+        _ui.update { it.copy(lastNudgeAt = System.currentTimeMillis()) }
+    }
+
+    fun openDiagnostics() {
+        _ui.update { it.copy(screen = Screen.DIAGNOSTICS, overlay = null) }
+        refreshDiagnostics()
+    }
+
+    fun refreshDiagnostics() {
+        viewModelScope.launch {
+            val d = tv.diagnose()
+            _ui.update { it.copy(diagnostics = d, hasTvPermission = d.permission) }
+        }
     }
 
     fun refreshRows() {

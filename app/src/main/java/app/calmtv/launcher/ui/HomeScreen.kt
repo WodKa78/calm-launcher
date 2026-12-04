@@ -271,6 +271,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
                     color = p.muted,
                 )
                 if (isYouTube) PillButton("Ask YouTube again", onClick = { vm.nudgeYouTube(force = true) })
+                PillButton("Why is it empty?", onClick = { vm.openDiagnostics() })
                 PillButton("Remove row", onClick = { vm.removeRow(row.spec.key) })
             }
         } else {

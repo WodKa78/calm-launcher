@@ -37,6 +37,7 @@ fun LauncherApp(vm: LauncherViewModel, requestPermission: () -> Unit) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
                     Screen.SETTINGS -> SettingsScreen(ui, vm)
+                    Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }
             when (val o = ui.overlay) {

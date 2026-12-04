@@ -96,7 +96,10 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                                     color = p.muted,
                                     maxLines = 4,
                                 )
-                                PillButton("Ask YouTube again", onClick = { vm.nudgeYouTube(force = true); vm.refreshAvailable() })
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PillButton("Ask YouTube again", onClick = { vm.nudgeYouTube(force = true); vm.refreshAvailable() })
+                                    PillButton("Diagnostics", onClick = { vm.openDiagnostics() })
+                                }
                             }
                         }
                     }

@@ -54,6 +54,8 @@ fun SettingsScreen(ui: UiState, vm: LauncherViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt("Appearance", size = 24.sp, weight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
+                PillButton("Row diagnostics", onClick = { vm.openDiagnostics() })
+                Spacer(Modifier.width(10.dp))
                 PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })
             }
         }

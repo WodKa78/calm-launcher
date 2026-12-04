@@ -27,6 +27,28 @@ data class ChannelInfo(
     val key: String,
 )
 
+data class ChannelDiag(
+    val id: Long,
+    val pkg: String,
+    val name: String,
+    val type: String?,
+    val browsable: Int?,
+    val searchable: Int?,
+    val programs: Int,
+)
+
+data class Diagnostics(
+    val permission: Boolean,
+    val channels: List<ChannelDiag>,
+    val previewProgramsTotal: Int,
+    val playNext: Int,
+    val error: String?,
+    val youtubeVersion: String?,
+    val youtubeReceivers: Int,
+    val tizenTubeVersion: String?,
+    val stockLauncherEnabled: Boolean?,
+)
+
 /** One card in a row. */
 data class Program(
     val id: Long,
@@ -51,6 +73,10 @@ data class Program(
  */
 class TvRowsRepository(private val context: Context) {
     private val resolver = context.contentResolver
+
+    /** The last error the TV database returned, shown on the diagnostics screen. */
+    @Volatile var lastError: String? = null
+        private set
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
@@ -112,6 +138,57 @@ class TvRowsRepository(private val context: Context) {
         return receivers.size
     }
 
+    /** Everything the launcher can see in the TV database, for the diagnostics screen. */
+    suspend fun diagnose(): Diagnostics = withContext(Dispatchers.IO) {
+        lastError = null
+        val channels = mutableListOf<ChannelDiag>()
+        query(TvContract.Channels.CONTENT_URI) { c ->
+            channels += ChannelDiag(
+                id = c.long("_id") ?: -1,
+                pkg = c.str("package_name") ?: "?",
+                name = c.str("display_name") ?: "(no name)",
+                type = c.str("type"),
+                browsable = c.int("browsable"),
+                searchable = c.int("searchable"),
+                programs = 0,
+            )
+        }
+        val withCounts = channels.map { ch ->
+            var n = 0
+            if (ch.id >= 0) query(TvContract.buildPreviewProgramsUriForChannel(ch.id)) { n++ }
+            ch.copy(programs = n)
+        }
+        var allPreview = 0
+        query(TvContract.PreviewPrograms.CONTENT_URI) { allPreview++ }
+        var playNext = 0
+        query(TvContract.WatchNextPrograms.CONTENT_URI) { playNext++ }
+        Diagnostics(
+            permission = hasPermission(),
+            channels = withCounts,
+            previewProgramsTotal = allPreview,
+            playNext = playNext,
+            error = lastError,
+            youtubeVersion = versionOf(Packages.YOUTUBE),
+            youtubeReceivers = publishReceivers(Packages.YOUTUBE),
+            tizenTubeVersion = versionOf(Packages.TIZENTUBE),
+            stockLauncherEnabled = isEnabled("com.google.android.tvlauncher"),
+        )
+    }
+
+    private fun publishReceivers(pkg: String): Int {
+        val probe = Intent(TvContract.ACTION_INITIALIZE_PROGRAMS).setPackage(pkg)
+        @Suppress("DEPRECATION")
+        return runCatching { context.packageManager.queryBroadcastReceivers(probe, 0).size }.getOrDefault(0)
+    }
+
+    private fun versionOf(pkg: String): String? = runCatching {
+        context.packageManager.getPackageInfo(pkg, 0).versionName ?: "installed"
+    }.getOrNull()
+
+    private fun isEnabled(pkg: String): Boolean? = runCatching {
+        context.packageManager.getApplicationInfo(pkg, 0).enabled
+    }.getOrNull()
+
     /** Emits whenever any app changes its channels or programs. */
     fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -133,10 +210,13 @@ class TvRowsRepository(private val context: Context) {
 
     private inline fun query(uri: Uri, each: (Cursor) -> Unit) {
         try {
-            resolver.query(uri, null, null, null, null)?.use { c ->
+            val cursor = resolver.query(uri, null, null, null, null)
+            if (cursor == null) lastError = "No answer from the TV database for $uri"
+            cursor?.use { c ->
                 while (c.moveToNext()) each(c)
             }
         } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
             // SecurityException without the permission, or a provider that is missing/busy.
             Log.w(TAG, "Query failed for $uri", e)
         }
