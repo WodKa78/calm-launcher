@@ -17,6 +17,10 @@ import app.calmtv.launcher.data.Settings
 import app.calmtv.launcher.data.Starter
 import app.calmtv.launcher.data.ThemeId
 import app.calmtv.launcher.data.TvRowsRepository
+import app.calmtv.launcher.data.InstallEvents
+import app.calmtv.launcher.data.UpdateInfo
+import app.calmtv.launcher.data.UpdateState
+import app.calmtv.launcher.data.Updater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +60,8 @@ data class UiState(
     val youtubeInstalled: Boolean = false,
     val diagnostics: Diagnostics? = null,
     val moving: Moving? = null,
+    val update: UpdateState = UpdateState.Idle,
+    val versionName: String = "",
     /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
     val lastNudgeAt: Long = 0L,
     /** Bumped to ask the home screen to put focus back on its first item. */
@@ -81,6 +87,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val appsRepo = AppRepository(app)
     private val tv = TvRowsRepository(app)
     private val starter = Starter(app, appsRepo)
+    private val updater = Updater(app)
+    private var updateJob: Job? = null
 
     private val _ui = MutableStateFlow(UiState(settings = prefs.settings.value))
     val ui: StateFlow<UiState> = _ui
@@ -112,6 +120,69 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         reloadApps()
+
+        _ui.update { it.copy(versionName = runCatching { updater.currentVersionName() }.getOrDefault("?")) }
+        // Look for a new version shortly after start, then twice a day.
+        viewModelScope.launch {
+            delay(15_000)
+            while (true) {
+                checkForUpdate(manual = false)
+                delay(12 * 60 * 60 * 1000L)
+            }
+        }
+        viewModelScope.launch {
+            InstallEvents.failure.collect { msg ->
+                if (msg != null) _ui.update { it.copy(update = UpdateState.Failed(msg)) }
+            }
+        }
+    }
+
+    // ---- self-update ----------------------------------------------------------------------
+
+    fun checkForUpdate(manual: Boolean = true) {
+        val busy = _ui.value.update
+        if (busy is UpdateState.Downloading || busy == UpdateState.Installing || updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            if (manual) _ui.update { it.copy(update = UpdateState.Checking) }
+            val result = runCatching { updater.latest() }
+            val next = result.fold(
+                onSuccess = { info ->
+                    if (info != null && info.versionCode > updater.currentVersionCode()) UpdateState.Available(info)
+                    else UpdateState.UpToDate
+                },
+                onFailure = { e -> if (manual) UpdateState.Failed("Couldn't check: ${e.message}") else _ui.value.update },
+            )
+            // A silent background check never replaces a visible result with "up to date".
+            if (manual || next is UpdateState.Available) _ui.update { it.copy(update = next) }
+        }
+    }
+
+    fun installUpdate() {
+        val info = when (val s = _ui.value.update) {
+            is UpdateState.Available -> s.info
+            is UpdateState.NeedsPermission -> s.info
+            else -> return
+        }
+        if (!updater.canInstall()) {
+            _ui.update { it.copy(update = UpdateState.NeedsPermission(info)) }
+            updater.openInstallPermissionSettings()
+            return
+        }
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch { downloadAndInstall(info) }
+    }
+
+    private suspend fun downloadAndInstall(info: UpdateInfo) {
+        _ui.update { it.copy(update = UpdateState.Downloading(info, 0)) }
+        runCatching {
+            val apk = updater.download(info) { pct ->
+                _ui.update { it.copy(update = UpdateState.Downloading(info, pct)) }
+            }
+            _ui.update { it.copy(update = UpdateState.Installing) }
+            updater.install(apk)
+        }.onFailure { e ->
+            _ui.update { it.copy(update = UpdateState.Failed(e.message ?: e.javaClass.simpleName)) }
+        }
     }
 
     // ---- apps ------------------------------------------------------------------------------
@@ -208,6 +279,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         _ui.update { it.copy(hasTvPermission = tv.hasPermission()) }
+        // Came back from "Install unknown apps" with the permission granted: carry on with the update.
+        if (_ui.value.update is UpdateState.NeedsPermission && updater.canInstall()) installUpdate()
+        // Came back from the installer without installing (e.g. pressed Cancel): offer it again.
+        (_ui.value.update as? UpdateState.Installing)?.let { checkForUpdate(manual = false) }
         refreshRows()
     }
 

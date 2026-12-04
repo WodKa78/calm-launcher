@@ -12,8 +12,25 @@ android {
         applicationId = "app.calmtv.launcher"
         minSdk = 26          // Android TV 8.0+, home-screen channels API
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // GitHub builds number themselves; the in-app updater compares this number with the latest release.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
+    }
+
+    // One permanent key for every build, so updates install over the previous version.
+    // On GitHub it comes from the SIGNING_KEYSTORE secret (see README).
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("calm") {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = "calmlauncher"
+                keyAlias = "calm"
+                keyPassword = "calmlauncher"
+            }
+        }
     }
 
     buildTypes {
@@ -21,9 +38,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the release APK installs without extra setup.
-            // Replace with your own signing config if you publish it anywhere.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("calm") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -18,7 +18,24 @@ Pick one:
 - **Command line** (JDK 17 + Android SDK): `./gradlew assembleRelease`
   → `app/build/outputs/apk/release/app-release.apk`
 
-The release build is signed with the standard debug key so it installs directly.
+### Signing key (one-time setup)
+
+Every published build must be signed with the same key, or Android refuses to install it as an
+update. The key lives in one GitHub secret:
+
+1. GitHub → this repository → **Settings → Secrets and variables → Actions → New repository secret**
+2. Name: `SIGNING_KEYSTORE`
+3. Value: the contents of `SIGNING_KEYSTORE.txt` (a base64-encoded PKCS12 keystore, alias `calm`)
+
+Without the secret, builds are still compiled and checked but nothing is published.
+Keep a private copy of the keystore: losing it means one manual uninstall/reinstall.
+
+## Updating
+
+Once installed, the launcher updates itself: it checks this repository's latest release twice a day.
+When there's a new one, an **Update to …** button appears on the home screen (and under
+**Themes → Updates**). The first time, Android asks you to allow Calm Launcher to
+*Install unknown apps*; after that it's one confirmation per update.
 
 ## Install on the Shield
 

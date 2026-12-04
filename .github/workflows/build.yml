@@ -19,6 +19,17 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Signing key
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE" ]; then
+            echo "::warning::The SIGNING_KEYSTORE secret is missing, so this build is only checked, not published. Add it (see README)."
+            exit 0
+          fi
+          echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/calm-release.p12"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/calm-release.p12" >> "$GITHUB_ENV"
+
       - name: Build APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
@@ -33,12 +44,15 @@ jobs:
           path: CalmLauncher.apk
 
       - name: Publish as a GitHub Release
+        if: env.SIGNING_KEYSTORE_FILE != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Calm Launcher 0.1.${{ github.run_number }}
           body: |
-            Android TV launcher for the NVIDIA Shield. Install with:
+            Android TV launcher for the NVIDIA Shield.
+            Already installed? Use Themes → Updates → Install in the launcher.
+            First install:
             `adb install -r CalmLauncher.apk`
             See the README for making it the home screen.
           files: CalmLauncher.apk

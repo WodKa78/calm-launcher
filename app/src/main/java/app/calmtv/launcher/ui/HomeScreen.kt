@@ -51,6 +51,7 @@ import app.calmtv.launcher.data.AppInfo
 import app.calmtv.launcher.data.Packages
 import app.calmtv.launcher.data.Program
 import app.calmtv.launcher.data.RowSpec
+import app.calmtv.launcher.data.UpdateState
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -158,6 +159,17 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
         Spacer(Modifier.width(12.dp))
         Txt(date, size = 13.sp, color = p.muted)
         Spacer(Modifier.weight(1f))
+        when (val u = ui.update) {
+            is UpdateState.Available -> {
+                PillButton("Update to ${u.info.versionName}", onClick = { vm.installUpdate() }, selected = true)
+                Spacer(Modifier.width(10.dp))
+            }
+            is UpdateState.Downloading -> {
+                Txt("Updating… ${u.percent}%", size = 13.sp, color = p.muted)
+                Spacer(Modifier.width(14.dp))
+            }
+            else -> Unit
+        }
         PillButton("Themes", onClick = { vm.show(Screen.SETTINGS) }, icon = { PaletteIcon(it, 15.dp) })
         Spacer(Modifier.width(10.dp))
         PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })

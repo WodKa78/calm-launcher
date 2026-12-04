@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import app.calmtv.launcher.LauncherViewModel
 import app.calmtv.launcher.UiState
 import app.calmtv.launcher.data.CardSize
+import app.calmtv.launcher.data.UpdateState
 import app.calmtv.launcher.data.ThemeId
 import kotlinx.coroutines.delay
 
@@ -117,6 +118,47 @@ fun SettingsScreen(ui: UiState, vm: LauncherViewModel) {
                     if (s.openInTizenTube) 1 else 0,
                     note = if (!ui.tizenTubeInstalled) "TizenTube is not installed, so YouTube is used." else null,
                 ) { vm.setOpenInTizenTube(it == 1) }
+            }
+        }
+
+        item { UpdatesSection(ui, vm) }
+    }
+}
+
+@Composable
+private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
+    val p = LocalPalette.current
+    val u = ui.update
+    val status = when (u) {
+        UpdateState.Idle -> "Checks automatically twice a day."
+        UpdateState.Checking -> "Checking GitHub…"
+        UpdateState.UpToDate -> "You have the latest version."
+        is UpdateState.Available -> "Version ${u.info.versionName} is available."
+        is UpdateState.NeedsPermission -> "Allow Calm Launcher to install apps (Install unknown apps), then come back."
+        is UpdateState.Downloading -> "Downloading ${u.info.versionName}… ${u.percent}%"
+        UpdateState.Installing -> "Opening Android's installer…"
+        is UpdateState.Failed -> u.message
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Updates", Modifier.padding(top = 8.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(p.surface)
+                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Txt("Calm Launcher ${ui.versionName}", size = 14.sp, weight = FontWeight.Medium)
+                Txt(status, size = 12.sp, color = p.muted, maxLines = 3)
+            }
+            when (u) {
+                is UpdateState.Available -> PillButton("Install ${u.info.versionName}", onClick = { vm.installUpdate() }, selected = true)
+                is UpdateState.NeedsPermission -> PillButton("Open setting", onClick = { vm.installUpdate() }, selected = true)
+                is UpdateState.Downloading, UpdateState.Installing, UpdateState.Checking -> Unit
+                else -> PillButton("Check for updates", onClick = { vm.checkForUpdate() })
             }
         }
     }
