@@ -1,0 +1,98 @@
+# Calm Launcher (Android TV)
+
+A clean home screen for the NVIDIA Shield: favourites (Kodi and YouTube first), an All apps grid,
+four themes built on Pantone's 2027 Color of the Year (Aqua Splash), direct buttons for Themes and Android settings, and home-screen rows that appear
+**only when you add them** — including YouTube's own recommendations, opened in TizenTube if you like.
+
+No ads, no sponsored rows, no analytics, no account. The only network use is downloading the
+thumbnails that apps put in their rows.
+
+## Build the APK
+
+Pick one:
+
+- **GitHub (no tools needed):** push this folder to the `main` branch of a GitHub repository. The
+  included workflow (`.github/workflows/build.yml`) builds it and publishes `CalmLauncher.apk` as a
+  new release on the repository's **Releases** page each time.
+- **Android Studio:** open the folder, let Gradle sync, then *Build → Build APK(s)*.
+- **Command line** (JDK 17 + Android SDK): `./gradlew assembleRelease`
+  → `app/build/outputs/apk/release/app-release.apk`
+
+The release build is signed with the standard debug key so it installs directly.
+
+## Install on the Shield
+
+1. Shield: *Settings → Device preferences → About* → click *Build* 7 times, then
+   *Developer options → Network debugging* on. Note the IP address.
+2. Computer:
+   ```
+   adb connect <shield-ip>
+   adb install -r CalmLauncher.apk
+   adb shell pm grant app.calmtv.launcher android.permission.READ_TV_LISTINGS
+   ```
+   (The launcher also asks for that permission on first start; the `pm grant` line just makes sure.)
+
+## Make it the home screen
+
+The Shield has no setting to choose a launcher, so the stock one is switched off with adb.
+**Do step 1 first** — it matters for YouTube's row.
+
+1. In the stock Shield home screen: *Customize channels* → make sure **YouTube** is switched on.
+   This marks YouTube's recommendation row as wanted on the system side.
+2. Then:
+   ```
+   adb shell pm disable-user --user 0 com.google.android.tvlauncher
+   ```
+   Press Home and pick Calm Launcher if asked.
+
+Undo any time: `adb shell pm enable com.google.android.tvlauncher`
+Don't disable `com.google.android.tvrecommendations` — it's part of how app rows work.
+
+## Rows
+
+Home starts with just Favourites. **Add a row** lists every row the apps on the device publish
+(YouTube's recommendations, Android's Play Next, any app that offers one). Pick one to add it;
+hold OK on any card in a row to move the row up/down, remove it, or open the video in the other app.
+
+### How the launcher makes YouTube present its recommendations
+
+YouTube publishes its row only when the home screen asks it to (normally the stock launcher does this
+after YouTube is installed or updated). With the stock launcher switched off, nobody asks — so this
+launcher does:
+
+- it sends YouTube the `android.media.tv.action.INITIALIZE_PROGRAMS` request at start, every 3 hours,
+  whenever YouTube is updated, whenever you open *Add a row*, and when the YouTube row is empty;
+- it watches the system TV database and refreshes the row the moment YouTube writes new videos;
+- an empty YouTube row shows an **Ask YouTube again** button.
+
+If the row still stays empty: open the YouTube app once (signed in) and come back, and check step 1
+above. Some YouTube versions simply don't publish on some devices — that part is YouTube's decision.
+
+### Open in TizenTube
+
+With *Open YouTube videos in → TizenTube* (Themes screen, or the Add a row panel), YouTube cards
+open in TizenTube Cobalt (`io.gh.reisxd.tizentube.cobalt`) as a normal `youtube.com/watch?v=…` link.
+If TizenTube isn't installed, or a card has no video id, the official YouTube app is used.
+
+## Remote controls
+
+| Where | OK | Hold OK (or Menu) | Back |
+|---|---|---|---|
+| App tile | Open | Favourite / move / hide / app info | — |
+| Row card | Play | Open in other app / move or remove row | — |
+| Panels | Select | — | Close |
+| All apps, Themes | Open / select | App options | Home |
+
+## Project layout
+
+```
+app/src/main/java/app/calmtv/launcher/
+  MainActivity.kt          home activity, permission request, package-change listener
+  LauncherViewModel.kt     all state and actions
+  data/Apps.kt             installed apps, banners, launch intents
+  data/TvRows.kt           reads channels / programs / Play Next; asks apps to publish
+  data/Launch.kt           opens apps, videos (YouTube → TizenTube), Android settings
+  data/Prefs.kt            settings in one SharedPreferences JSON blob
+  ui/                      Compose screens: Home, All apps, Themes, panels, components
+```
+Dependencies: Jetpack Compose (ui + foundation), AndroidX core/activity/lifecycle, Coil for thumbnails.

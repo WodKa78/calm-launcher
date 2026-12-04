@@ -1,0 +1,74 @@
+package app.calmtv.launcher.data
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
+
+/** Starts apps, videos and system screens. */
+class Starter(private val context: Context, private val apps: AppRepository) {
+
+    fun app(pkg: String): Boolean {
+        val intent = apps.launchIntent(pkg) ?: return false
+        return start(intent)
+    }
+
+    fun androidSettings(): Boolean = start(Intent(Settings.ACTION_SETTINGS))
+
+    fun appInfo(pkg: String): Boolean =
+        start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+
+    /**
+     * Opens a card from a row. YouTube cards go to TizenTube when that's the chosen player and it is
+     * installed: TizenTube Cobalt accepts normal youtube.com / youtu.be links (VIEW intent).
+     */
+    fun program(p: Program, openInTizenTube: Boolean): Boolean {
+        val raw = p.intentUri
+        if (openInTizenTube && p.pkg == Packages.YOUTUBE && apps.isInstalled(Packages.TIZENTUBE)) {
+            val id = raw?.let { youtubeVideoId(it) }
+            val tizen = if (id != null) {
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))
+                    .setPackage(Packages.TIZENTUBE)
+            } else {
+                apps.launchIntent(Packages.TIZENTUBE)
+            }
+            if (tizen != null && start(tizen)) return true
+        }
+        if (raw != null) {
+            val parsed = runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME) }.getOrNull()
+            if (parsed != null) {
+                parsed.selector = null
+                if (parsed.`package` == null && parsed.component == null) parsed.setPackage(p.pkg)
+                if (start(parsed)) return true
+            }
+        }
+        return app(p.pkg)
+    }
+
+    /** Same card, but forced to the official YouTube app. */
+    fun programInYouTube(p: Program): Boolean = program(p, openInTizenTube = false)
+
+    private fun start(intent: Intent): Boolean = try {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        Log.w("CalmStart", "Nothing handles $intent", e)
+        false
+    } catch (e: SecurityException) {
+        Log.w("CalmStart", "Not allowed to start $intent", e)
+        false
+    }
+
+    companion object {
+        private val VIDEO_ID = Regex(
+            "(?:[?&]v=|youtu\\.be/|vnd\\.youtube:|/watch/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])"
+        )
+
+        fun youtubeVideoId(text: String): String? =
+            VIDEO_ID.find(text)?.groupValues?.get(1)
+                ?: VIDEO_ID.find(Uri.decode(text))?.groupValues?.get(1)
+    }
+}

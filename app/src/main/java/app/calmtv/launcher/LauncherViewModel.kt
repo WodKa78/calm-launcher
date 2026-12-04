@@ -1,0 +1,279 @@
+package app.calmtv.launcher
+
+import android.app.Application
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.calmtv.launcher.data.AppInfo
+import app.calmtv.launcher.data.AppRepository
+import app.calmtv.launcher.data.CardSize
+import app.calmtv.launcher.data.ChannelInfo
+import app.calmtv.launcher.data.Packages
+import app.calmtv.launcher.data.PrefsStore
+import app.calmtv.launcher.data.Program
+import app.calmtv.launcher.data.RowSpec
+import app.calmtv.launcher.data.Settings
+import app.calmtv.launcher.data.Starter
+import app.calmtv.launcher.data.ThemeId
+import app.calmtv.launcher.data.TvRowsRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Screen { HOME, APPS, SETTINGS }
+
+sealed interface Overlay {
+    data object AddRow : Overlay
+    data class AppMenu(val pkg: String) : Overlay
+    data class RowMenu(val rowKey: String, val program: Program?) : Overlay
+}
+
+data class RowContent(val spec: RowSpec, val programs: List<Program>, val loaded: Boolean)
+
+data class UiState(
+    val screen: Screen = Screen.HOME,
+    val overlay: Overlay? = null,
+    val apps: List<AppInfo> = emptyList(),
+    val settings: Settings = Settings(),
+    val rows: List<RowContent> = emptyList(),
+    val available: List<ChannelInfo> = emptyList(),
+    val hasTvPermission: Boolean = false,
+    val showHidden: Boolean = false,
+    val tizenTubeInstalled: Boolean = false,
+    val youtubeInstalled: Boolean = false,
+    /** Bumped to ask the home screen to put focus back on its first item. */
+    val focusHomeToken: Int = 0,
+) {
+    val appsByPkg: Map<String, AppInfo> by lazy { apps.associateBy { it.pkg } }
+}
+
+class LauncherViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = PrefsStore(app)
+    private val appsRepo = AppRepository(app)
+    private val tv = TvRowsRepository(app)
+    private val starter = Starter(app, appsRepo)
+
+    private val _ui = MutableStateFlow(UiState(settings = prefs.settings.value))
+    val ui: StateFlow<UiState> = _ui
+
+    private var lastNudge = 0L
+    private var rowsJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            prefs.settings.collect { s -> _ui.update { it.copy(settings = s) } }
+        }
+        // Reload row contents whenever the list of added rows changes.
+        viewModelScope.launch {
+            prefs.settings.map { it.rows }.distinctUntilChanged().collect { refreshRows() }
+        }
+        // Reload when any app updates its rows (debounced).
+        viewModelScope.launch {
+            tv.changes().collectLatest {
+                delay(800)
+                refreshRows()
+                if (_ui.value.overlay == Overlay.AddRow) refreshAvailable()
+            }
+        }
+        // Keep YouTube's row fresh while the launcher is alive.
+        viewModelScope.launch {
+            while (true) {
+                nudgeYouTube(force = true)
+                delay(3 * 60 * 60 * 1000L)
+            }
+        }
+        reloadApps()
+    }
+
+    // ---- apps ------------------------------------------------------------------------------
+
+    fun reloadApps() {
+        viewModelScope.launch {
+            val apps = appsRepo.load()
+            _ui.update {
+                it.copy(
+                    apps = apps,
+                    tizenTubeInstalled = appsRepo.isInstalled(Packages.TIZENTUBE),
+                    youtubeInstalled = appsRepo.isInstalled(Packages.YOUTUBE),
+                )
+            }
+            if (!prefs.settings.value.favouritesInitialised) {
+                val installed = apps.map { it.pkg }.toSet()
+                val defaults = listOf(Packages.KODI, Packages.YOUTUBE, Packages.TIZENTUBE).filter { it in installed }
+                prefs.update { it.copy(favourites = defaults, favouritesInitialised = true) }
+            }
+        }
+    }
+
+    fun onPackageChanged(pkg: String?) {
+        reloadApps()
+        if (pkg == Packages.YOUTUBE) nudgeYouTube(force = true)
+    }
+
+    fun launchApp(pkg: String) {
+        starter.app(pkg)
+    }
+
+    fun openAndroidSettings() {
+        starter.androidSettings()
+    }
+
+    fun openAppInfo(pkg: String) {
+        closeOverlay()
+        starter.appInfo(pkg)
+    }
+
+    fun toggleFavourite(pkg: String) = prefs.update { s ->
+        if (pkg in s.favourites) s.copy(favourites = s.favourites - pkg)
+        else s.copy(favourites = s.favourites + pkg)
+    }
+
+    fun moveFavourite(pkg: String, delta: Int) = prefs.update { s ->
+        val list = s.favourites.toMutableList()
+        val i = list.indexOf(pkg)
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@update s
+        list.removeAt(i)
+        list.add(j, pkg)
+        s.copy(favourites = list)
+    }
+
+    fun toggleHidden(pkg: String) = prefs.update { s ->
+        if (pkg in s.hidden) s.copy(hidden = s.hidden - pkg)
+        else s.copy(hidden = s.hidden + pkg, favourites = s.favourites - pkg)
+    }
+
+    fun toggleShowHidden() = _ui.update { it.copy(showHidden = !it.showHidden) }
+
+    // ---- rows ------------------------------------------------------------------------------
+
+    fun onResume() {
+        _ui.update { it.copy(hasTvPermission = tv.hasPermission()) }
+        refreshRows()
+    }
+
+    fun onPermissionResult() {
+        _ui.update { it.copy(hasTvPermission = tv.hasPermission()) }
+        nudgeYouTube(force = true)
+        refreshAvailable()
+        refreshRows()
+    }
+
+    /**
+     * "Force" YouTube to present its recommendations: ask it to (re)publish its home-screen rows.
+     * Rate-limited unless [force], because YouTube rebuilds the row each time it receives the request.
+     */
+    fun nudgeYouTube(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastNudge < 10 * 60 * 1000L) return
+        lastNudge = now
+        tv.requestPublish(Packages.YOUTUBE)
+    }
+
+    fun refreshRows() {
+        rowsJob?.cancel()
+        rowsJob = viewModelScope.launch {
+            val specs = prefs.settings.value.rows
+            if (specs.isEmpty()) {
+                _ui.update { it.copy(rows = emptyList()) }
+                return@launch
+            }
+            val channels = tv.channels()
+            val contents = specs.map { spec ->
+                val programs = when (spec.kind) {
+                    RowSpec.Kind.PLAY_NEXT -> tv.playNext()
+                    RowSpec.Kind.CHANNEL -> {
+                        val ch = channels.firstOrNull { it.pkg == spec.pkg && it.key == spec.channelKey }
+                            ?: channels.firstOrNull { it.pkg == spec.pkg && it.name == spec.title }
+                        if (ch == null) emptyList() else tv.programs(ch)
+                    }
+                }
+                RowContent(spec, programs, loaded = true)
+            }
+            _ui.update { it.copy(rows = contents) }
+            if (contents.any { it.spec.pkg == Packages.YOUTUBE && it.programs.isEmpty() }) nudgeYouTube()
+        }
+    }
+
+    fun refreshAvailable() {
+        viewModelScope.launch {
+            val list = tv.channels()
+                .sortedWith(compareBy<ChannelInfo>({ it.pkg != Packages.YOUTUBE }, { it.pkg }, { it.name }))
+            _ui.update { it.copy(available = list, hasTvPermission = tv.hasPermission()) }
+        }
+    }
+
+    fun toggleChannelRow(ch: ChannelInfo) = prefs.update { s ->
+        val spec = RowSpec(RowSpec.Kind.CHANNEL, ch.pkg, ch.key, ch.name)
+        if (s.rows.any { it.key == spec.key }) s.copy(rows = s.rows.filterNot { it.key == spec.key })
+        else s.copy(rows = s.rows + spec)
+    }
+
+    fun togglePlayNextRow() = prefs.update { s ->
+        val spec = RowSpec(RowSpec.Kind.PLAY_NEXT, "android", "play_next", "Play Next")
+        if (s.rows.any { it.key == spec.key }) s.copy(rows = s.rows.filterNot { it.key == spec.key })
+        else s.copy(rows = s.rows + spec)
+    }
+
+    fun moveRow(key: String, delta: Int) = prefs.update { s ->
+        val list = s.rows.toMutableList()
+        val i = list.indexOfFirst { it.key == key }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@update s
+        val item = list.removeAt(i)
+        list.add(j, item)
+        s.copy(rows = list)
+    }
+
+    fun removeRow(key: String) {
+        prefs.update { s -> s.copy(rows = s.rows.filterNot { it.key == key }) }
+        closeOverlay()
+    }
+
+    fun openProgram(p: Program) {
+        starter.program(p, prefs.settings.value.openInTizenTube)
+    }
+
+    fun openProgramInYouTube(p: Program) {
+        closeOverlay()
+        starter.programInYouTube(p)
+    }
+
+    fun openProgramInTizenTube(p: Program) {
+        closeOverlay()
+        starter.program(p, openInTizenTube = true)
+    }
+
+    // ---- appearance ------------------------------------------------------------------------
+
+    fun setTheme(t: ThemeId) = prefs.update { it.copy(theme = t) }
+    fun setAccent(i: Int) = prefs.update { it.copy(accent = i) }
+    fun setClock24(v: Boolean) = prefs.update { it.copy(clock24 = v) }
+    fun setCardSize(v: CardSize) = prefs.update { it.copy(cardSize = v) }
+    fun setAnimations(v: Boolean) = prefs.update { it.copy(animations = v) }
+    fun setOpenInTizenTube(v: Boolean) = prefs.update { it.copy(openInTizenTube = v) }
+
+    // ---- navigation ------------------------------------------------------------------------
+
+    fun show(screen: Screen) = _ui.update { it.copy(screen = screen, overlay = null) }
+
+    fun goHome() = _ui.update {
+        it.copy(screen = Screen.HOME, overlay = null, focusHomeToken = it.focusHomeToken + 1)
+    }
+
+    fun openOverlay(o: Overlay) {
+        _ui.update { it.copy(overlay = o) }
+        if (o == Overlay.AddRow) {
+            nudgeYouTube(force = true)
+            refreshAvailable()
+        }
+    }
+
+    fun closeOverlay() = _ui.update { it.copy(overlay = null) }
+}

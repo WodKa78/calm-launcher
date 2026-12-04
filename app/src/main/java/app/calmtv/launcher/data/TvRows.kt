@@ -1,0 +1,179 @@
+package app.calmtv.launcher.data
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.database.Cursor
+import android.media.tv.TvContract
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+
+/** A home-screen row ("channel") published by some app through Android's TV provider. */
+data class ChannelInfo(
+    val id: Long,
+    val pkg: String,
+    val name: String,
+    /** Stable key inside the app: internal provider id if set, else the display name. */
+    val key: String,
+)
+
+/** One card in a row. */
+data class Program(
+    val id: Long,
+    val pkg: String,
+    val title: String,
+    val subtitle: String?,
+    val imageUri: String?,
+    /** True for 16:9 artwork; false for portrait posters. */
+    val wide: Boolean,
+    val intentUri: String?,
+    val durationMs: Long,
+    val positionMs: Long,
+)
+
+/**
+ * Reads other apps' home-screen rows from the system TV provider — the same data the stock
+ * Android TV home screen shows. Needs READ_TV_LISTINGS (granted at first start or via adb).
+ *
+ * Notes on the provider's rules for apps that are not the system launcher:
+ *  - a query may not carry a selection, so all filtering happens here in code;
+ *  - only channels/programs marked "searchable" by their app are returned (most are).
+ */
+class TvRowsRepository(private val context: Context) {
+    private val resolver = context.contentResolver
+
+    fun hasPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+    suspend fun channels(): List<ChannelInfo> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<ChannelInfo>()
+        query(TvContract.Channels.CONTENT_URI) { c ->
+            if (c.str("type") != TYPE_PREVIEW) return@query
+            val id = c.long("_id") ?: return@query
+            val pkg = c.str("package_name") ?: return@query
+            val name = c.str("display_name")?.takeIf { it.isNotBlank() } ?: "Untitled row"
+            val key = c.str("internal_provider_id")?.takeIf { it.isNotBlank() } ?: name
+            out += ChannelInfo(id, pkg, name, key)
+        }
+        out
+    }
+
+    suspend fun programs(channel: ChannelInfo): List<Program> = withContext(Dispatchers.IO) {
+        val rows = mutableListOf<Pair<Int, Program>>()
+        query(TvContract.buildPreviewProgramsUriForChannel(channel.id)) { c ->
+            if (c.long("channel_id")?.let { it != channel.id } == true) return@query
+            if (c.int("browsable") == 0) return@query           // removed by the user in the stock UI
+            rows += (c.int("weight") ?: 0) to c.toProgram(channel.pkg)
+        }
+        rows.sortedByDescending { it.first }.map { it.second }
+    }
+
+    /** Android's "Play Next" list: things you started watching in any app. */
+    suspend fun playNext(): List<Program> = withContext(Dispatchers.IO) {
+        val rows = mutableListOf<Pair<Long, Program>>()
+        query(TvContract.WatchNextPrograms.CONTENT_URI) { c ->
+            if (c.int("browsable") == 0) return@query
+            val pkg = c.str("package_name") ?: return@query
+            rows += (c.long("last_engagement_time_utc_millis") ?: 0L) to c.toProgram(pkg)
+        }
+        rows.sortedByDescending { it.first }.map { it.second }
+    }
+
+    /**
+     * Asks an app to (re)publish its home-screen rows by sending it the same broadcast the stock
+     * home screen sends after an install: android.media.tv.action.INITIALIZE_PROGRAMS.
+     * Sent explicitly to each receiver the app declares for it. Returns how many receivers were found.
+     * Apps that protect their receiver with a permission simply won't get it; nothing breaks.
+     */
+    fun requestPublish(pkg: String): Int {
+        val probe = Intent(TvContract.ACTION_INITIALIZE_PROGRAMS).setPackage(pkg)
+        @Suppress("DEPRECATION")
+        val receivers = runCatching { context.packageManager.queryBroadcastReceivers(probe, 0) }
+            .getOrDefault(emptyList())
+        for (r in receivers) {
+            val info = r.activityInfo ?: continue
+            val intent = Intent(TvContract.ACTION_INITIALIZE_PROGRAMS)
+                .setComponent(ComponentName(info.packageName, info.name))
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            runCatching { context.sendBroadcast(intent) }
+                .onFailure { Log.w(TAG, "Could not ask $pkg to publish its rows", it) }
+        }
+        Log.i(TAG, "Asked $pkg to publish its rows (${receivers.size} receiver(s))")
+        return receivers.size
+    }
+
+    /** Emits whenever any app changes its channels or programs. */
+    fun changes(): Flow<Unit> = callbackFlow {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        val uris = listOf(
+            TvContract.Channels.CONTENT_URI,
+            TvContract.PreviewPrograms.CONTENT_URI,
+            TvContract.WatchNextPrograms.CONTENT_URI,
+        )
+        uris.forEach { uri ->
+            runCatching { resolver.registerContentObserver(uri, true, observer) }
+                .onFailure { Log.w(TAG, "Cannot observe $uri", it) }
+        }
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }
+
+    private inline fun query(uri: Uri, each: (Cursor) -> Unit) {
+        try {
+            resolver.query(uri, null, null, null, null)?.use { c ->
+                while (c.moveToNext()) each(c)
+            }
+        } catch (e: Exception) {
+            // SecurityException without the permission, or a provider that is missing/busy.
+            Log.w(TAG, "Query failed for $uri", e)
+        }
+    }
+
+    private fun Cursor.toProgram(pkg: String): Program {
+        val aspect = int("poster_art_aspect_ratio")
+        val poster = str("poster_art_uri")
+        val thumb = str("thumbnail_uri")
+        val subtitle = listOfNotNull(
+            str("author"),
+            str("episode_title"),
+        ).firstOrNull { it.isNotBlank() }
+        return Program(
+            id = long("_id") ?: 0L,
+            pkg = pkg,
+            title = str("title")?.takeIf { it.isNotBlank() } ?: "Untitled",
+            subtitle = subtitle,
+            imageUri = poster ?: thumb,
+            wide = aspect == null || aspect == ASPECT_16_9 || aspect == ASPECT_3_2 || aspect == ASPECT_4_3,
+            intentUri = str("intent_uri"),
+            durationMs = long("duration_millis") ?: 0L,
+            positionMs = long("last_playback_position_millis") ?: 0L,
+        )
+    }
+
+    private fun Cursor.idx(col: String): Int = getColumnIndex(col)
+    private fun Cursor.str(col: String): String? = idx(col).let { if (it < 0 || isNull(it)) null else getString(it) }
+    private fun Cursor.long(col: String): Long? = idx(col).let { if (it < 0 || isNull(it)) null else getLong(it) }
+    private fun Cursor.int(col: String): Int? = idx(col).let { if (it < 0 || isNull(it)) null else getInt(it) }
+
+    companion object {
+        const val PERMISSION = "android.permission.READ_TV_LISTINGS"
+        private const val TAG = "CalmRows"
+        private const val TYPE_PREVIEW = "TYPE_PREVIEW"
+        private const val ASPECT_16_9 = 0
+        private const val ASPECT_3_2 = 1
+        private const val ASPECT_4_3 = 2
+    }
+}

@@ -1,0 +1,107 @@
+package app.calmtv.launcher.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.calmtv.launcher.LauncherViewModel
+import app.calmtv.launcher.Overlay
+import app.calmtv.launcher.UiState
+import kotlinx.coroutines.delay
+
+@Composable
+fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
+    val p = LocalPalette.current
+    val first = remember { FocusRequester() }
+    val apps = ui.apps.filter { ui.showHidden || it.pkg !in ui.settings.hidden }
+    val hiddenCount = ui.apps.count { it.pkg in ui.settings.hidden }
+
+    LaunchedEffect(ui.overlay == null, apps.isNotEmpty()) {
+        if (ui.overlay == null) {
+            delay(60)
+            runCatching { first.requestFocus() }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg).padding(top = TopMargin)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = SideMargin),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt("All apps", size = 24.sp, weight = FontWeight.SemiBold)
+            Spacer(Modifier.width(12.dp))
+            Txt(
+                if (hiddenCount > 0) "A–Z · $hiddenCount hidden" else "A–Z",
+                size = 13.sp,
+                color = p.muted,
+            )
+            Spacer(Modifier.weight(1f))
+            if (hiddenCount > 0) {
+                PillButton(
+                    if (ui.showHidden) "Hide hidden apps" else "Show hidden apps",
+                    onClick = { vm.toggleShowHidden() },
+                )
+            }
+        }
+        Txt(
+            "Hold OK on an app for options: favourite, move, hide, app info.",
+            Modifier.padding(horizontal = SideMargin, vertical = 6.dp),
+            size = 12.sp,
+            color = p.muted,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 10.dp, bottom = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
+                val hidden = app.pkg in ui.settings.hidden
+                FocusCard(
+                    onClick = { vm.launchApp(app.pkg) },
+                    onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg)) },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).alpha(if (hidden) 0.45f else 1f),
+                    shape = RoundedCornerShape(10.dp),
+                    focusRequester = if (i == 0) first else null,
+                ) { _ ->
+                    if (app.banner != null) {
+                        Image(app.banner, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Column(
+                            Modifier.fillMaxSize().padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        ) {
+                            AppMark(app.label, app.icon, 30.dp)
+                            Txt(app.label, size = 11.sp, weight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
