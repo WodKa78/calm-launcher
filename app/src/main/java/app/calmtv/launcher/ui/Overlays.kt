@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calmtv.launcher.Area
 import app.calmtv.launcher.LauncherViewModel
 import app.calmtv.launcher.Overlay
 import app.calmtv.launcher.UiState
@@ -204,17 +205,16 @@ private fun ActionMenu(title: String, actions: List<Pair<String, () -> Unit>>) {
 }
 
 @Composable
-fun AppMenu(pkg: String, ui: UiState, vm: LauncherViewModel) {
+fun AppMenu(pkg: String, area: Area, ui: UiState, vm: LauncherViewModel) {
     val app = ui.appsByPkg[pkg]
     val s = ui.settings
     val isFav = pkg in s.favourites
     val isHidden = pkg in s.hidden
-    val idx = s.favourites.indexOf(pkg)
     val actions = buildList<Pair<String, () -> Unit>> {
         add("Open" to { vm.closeOverlay(); vm.launchApp(pkg) })
         add((if (isFav) "Remove from favourites" else "Add to favourites") to { vm.toggleFavourite(pkg); vm.closeOverlay() })
-        if (isFav && idx > 0) add("Move left" to { vm.moveFavourite(pkg, -1) })
-        if (isFav && idx < s.favourites.lastIndex) add("Move right" to { vm.moveFavourite(pkg, +1) })
+        if (area == Area.FAVOURITES && isFav && s.favourites.size > 1) add("Move in favourites" to { vm.startMove(pkg, Area.FAVOURITES) })
+        if (area == Area.APPS && !isHidden) add("Move" to { vm.startMove(pkg, Area.APPS) })
         add((if (isHidden) "Show in launcher" else "Hide from launcher") to { vm.toggleHidden(pkg); vm.closeOverlay() })
         add("App info" to { vm.openAppInfo(pkg) })
     }

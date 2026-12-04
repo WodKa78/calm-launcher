@@ -7,7 +7,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.calmtv.launcher.LauncherViewModel
 import app.calmtv.launcher.Overlay
@@ -27,6 +34,7 @@ fun LauncherApp(vm: LauncherViewModel, requestPermission: () -> Unit) {
         BackHandler(enabled = true) {
             when {
                 ui.overlay != null -> vm.closeOverlay()
+                ui.moving != null -> vm.endMove()
                 ui.screen != Screen.HOME -> vm.goHome()
             }
         }
@@ -40,12 +48,30 @@ fun LauncherApp(vm: LauncherViewModel, requestPermission: () -> Unit) {
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }
+            ui.moving?.let { m ->
+                val name = ui.appsByPkg[m.pkg]?.label ?: m.pkg
+                MoveHint(name, Modifier.align(Alignment.BottomCenter))
+            }
             when (val o = ui.overlay) {
                 null -> Unit
                 Overlay.AddRow -> AddRowPanel(ui, vm, requestPermission)
-                is Overlay.AppMenu -> AppMenu(o.pkg, ui, vm)
+                is Overlay.AppMenu -> AppMenu(o.pkg, o.area, ui, vm)
                 is Overlay.RowMenu -> RowMenu(o, ui, vm)
             }
         }
+    }
+}
+
+@Composable
+private fun MoveHint(appName: String, modifier: Modifier) {
+    val p = LocalPalette.current
+    Box(
+        modifier
+            .padding(bottom = 24.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(p.accent)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Txt("Moving $appName · arrows to move · OK when done", size = 13.sp, weight = FontWeight.SemiBold, color = p.onAccent)
     }
 }

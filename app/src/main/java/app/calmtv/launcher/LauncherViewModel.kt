@@ -29,9 +29,15 @@ import kotlinx.coroutines.launch
 
 enum class Screen { HOME, APPS, SETTINGS, DIAGNOSTICS }
 
+/** Where an app tile lives on the home screen; used for menus and for move mode. */
+enum class Area { FAVOURITES, APPS }
+
+/** An app being rearranged with the D-pad. */
+data class Moving(val pkg: String, val area: Area)
+
 sealed interface Overlay {
     data object AddRow : Overlay
-    data class AppMenu(val pkg: String) : Overlay
+    data class AppMenu(val pkg: String, val area: Area = Area.APPS) : Overlay
     data class RowMenu(val rowKey: String, val program: Program?) : Overlay
 }
 
@@ -49,13 +55,26 @@ data class UiState(
     val tizenTubeInstalled: Boolean = false,
     val youtubeInstalled: Boolean = false,
     val diagnostics: Diagnostics? = null,
+    val moving: Moving? = null,
     /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
     val lastNudgeAt: Long = 0L,
     /** Bumped to ask the home screen to put focus back on its first item. */
     val focusHomeToken: Int = 0,
 ) {
     val appsByPkg: Map<String, AppInfo> by lazy { apps.associateBy { it.pkg } }
+
+    /** Every app that isn't hidden, in the user's order (unlisted apps follow A–Z). */
+    val orderedApps: List<AppInfo> by lazy { orderApps(apps, settings) }
 }
+
+fun orderApps(apps: List<AppInfo>, s: Settings): List<AppInfo> {
+    val visible = apps.filter { it.pkg !in s.hidden }
+    val rank = s.appOrder.withIndex().associate { (i, pkg) -> pkg to i }
+    return visible.sortedWith(compareBy<AppInfo>({ rank[it.pkg] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
+}
+
+/** Columns of the Apps grid on the home screen; moving up/down jumps by this many places. */
+const val APP_COLUMNS = 6
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = PrefsStore(app)
@@ -152,6 +171,36 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (pkg in s.hidden) s.copy(hidden = s.hidden - pkg)
         else s.copy(hidden = s.hidden + pkg, favourites = s.favourites - pkg)
     }
+
+    // ---- move mode ----------------------------------------------------------------------------
+
+    fun startMove(pkg: String, area: Area) =
+        _ui.update { it.copy(screen = Screen.HOME, overlay = null, moving = Moving(pkg, area)) }
+
+    fun endMove() = _ui.update { it.copy(moving = null) }
+
+    /** Moves the app being rearranged by [dx] places, or [dy] rows in the Apps grid. */
+    fun moveBy(dx: Int, dy: Int) {
+        val m = _ui.value.moving ?: return
+        when (m.area) {
+            Area.FAVOURITES -> moveFavourite(m.pkg, if (dx != 0) dx else dy)
+            Area.APPS -> {
+                val delta = dx + dy * APP_COLUMNS
+                prefs.update { s ->
+                    val list = orderApps(_ui.value.apps, s).map { it.pkg }.toMutableList()
+                    val i = list.indexOf(m.pkg)
+                    if (i < 0) return@update s
+                    val j = (i + delta).coerceIn(0, list.lastIndex)
+                    if (j == i) return@update s
+                    list.removeAt(i)
+                    list.add(j, m.pkg)
+                    s.copy(appOrder = list)
+                }
+            }
+        }
+    }
+
+    fun resetAppOrder() = prefs.update { it.copy(appOrder = emptyList()) }
 
     fun toggleShowHidden() = _ui.update { it.copy(showHidden = !it.showHidden) }
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -105,6 +106,29 @@ fun Modifier.tvClickable(
             detectTapGestures(onTap = { click() }, onLongPress = { long?.invoke() })
         }
 }
+
+/**
+ * While a tile is being moved, the arrow keys move it (instead of moving focus) and OK or Back ends the move.
+ * Key-ups are swallowed too, so the OK that ends a move doesn't also open the app.
+ */
+fun Modifier.moveKeys(active: Boolean, onMove: (Int, Int) -> Unit, onDone: () -> Unit): Modifier =
+    if (!active) this else this.onPreviewKeyEvent { ev ->
+        val handled = when (ev.key) {
+            Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown,
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
+            else -> false
+        }
+        if (handled && ev.type == KeyEventType.KeyDown) {
+            when (ev.key) {
+                Key.DirectionLeft -> onMove(-1, 0)
+                Key.DirectionRight -> onMove(1, 0)
+                Key.DirectionUp -> onMove(0, -1)
+                Key.DirectionDown -> onMove(0, 1)
+                else -> onDone()
+            }
+        }
+        handled
+    }
 
 /** A focusable surface that grows and gets a ring when focused. */
 @Composable

@@ -40,6 +40,8 @@ data class Settings(
     val animations: Boolean = true,
     val openInTizenTube: Boolean = true,
     val favourites: List<String> = emptyList(),
+    /** User's order for the Apps section; apps not listed follow in A–Z order. */
+    val appOrder: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val rows: List<RowSpec> = emptyList(),
     val favouritesInitialised: Boolean = false,
@@ -72,6 +74,7 @@ class PrefsStore(context: Context) {
         put("animations", s.animations)
         put("openInTizenTube", s.openInTizenTube)
         put("favourites", JSONArray(s.favourites))
+        put("appOrder", JSONArray(s.appOrder))
         put("hidden", JSONArray(s.hidden.toList()))
         put("favouritesInitialised", s.favouritesInitialised)
         put("rows", JSONArray().apply {
@@ -96,6 +99,7 @@ class PrefsStore(context: Context) {
             animations = o.optBoolean("animations", d.animations),
             openInTizenTube = o.optBoolean("openInTizenTube", d.openInTizenTube),
             favourites = o.optJSONArray("favourites").strings(),
+            appOrder = o.optJSONArray("appOrder").strings(),
             hidden = o.optJSONArray("hidden").strings().toSet(),
             favouritesInitialised = o.optBoolean("favouritesInitialised", false),
             rows = o.optJSONArray("rows")?.let { arr ->

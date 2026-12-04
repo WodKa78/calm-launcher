@@ -27,7 +27,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calmtv.launcher.Area
 import app.calmtv.launcher.LauncherViewModel
+import app.calmtv.launcher.data.AppInfo
 import app.calmtv.launcher.Overlay
 import app.calmtv.launcher.UiState
 import kotlinx.coroutines.delay
@@ -81,26 +83,52 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
         ) {
             itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
                 val hidden = app.pkg in ui.settings.hidden
-                FocusCard(
+                AppBannerTile(
+                    app = app,
+                    modifier = Modifier.fillMaxWidth().alpha(if (hidden) 0.45f else 1f),
                     onClick = { vm.launchApp(app.pkg) },
-                    onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg)) },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).alpha(if (hidden) 0.45f else 1f),
-                    shape = RoundedCornerShape(10.dp),
+                    onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg, Area.APPS)) },
                     focusRequester = if (i == 0) first else null,
-                ) { _ ->
-                    if (app.banner != null) {
-                        Image(app.banner, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize().padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                        ) {
-                            AppMark(app.label, app.icon, 30.dp)
-                            Txt(app.label, size = 11.sp, weight = FontWeight.Medium)
-                        }
-                    }
-                }
+                )
+            }
+        }
+    }
+}
+
+/** 16:9 app tile showing the app's TV banner, or its icon and name when it has none. */
+@Composable
+fun AppBannerTile(
+    app: AppInfo,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    focusRequester: FocusRequester?,
+    moving: Boolean = false,
+) {
+    val p = LocalPalette.current
+    FocusCard(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier.aspectRatio(16f / 9f),
+        shape = RoundedCornerShape(10.dp),
+        background = if (moving) p.accent else p.surface,
+        focusRequester = focusRequester,
+    ) { _ ->
+        if (app.banner != null && !moving) {
+            Image(app.banner, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            ) {
+                AppMark(app.label, app.icon, 30.dp)
+                Txt(
+                    if (moving) "◀ ${app.label} ▶" else app.label,
+                    size = 11.sp,
+                    weight = FontWeight.Medium,
+                    color = if (moving) p.onAccent else p.text,
+                )
             }
         }
     }
