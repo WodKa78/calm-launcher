@@ -65,6 +65,14 @@ class HomeOverrideService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
+        // Just updated: whatever screen Android shows next (the installer, or Settings that was open
+        // before), bring Calm Launcher back once.
+        val prefs = getSharedPreferences(BOOT_PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_RELAUNCH, false)) {
+            prefs.edit().putBoolean(KEY_RELAUNCH, false).apply()
+            launchCalm()
+            return
+        }
         if (SystemClock.elapsedRealtime() - homePackagesAt > 10 * 60 * 1000L) refreshHomePackages()
         // Another home screen came up by itself (after an update, a reboot, or its own Home handling):
         // put Calm Launcher back in front.

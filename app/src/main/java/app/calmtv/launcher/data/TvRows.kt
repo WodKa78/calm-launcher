@@ -73,7 +73,7 @@ data class Program(
     private val parts: List<String>
         get() = description.orEmpty()
             .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
-            .split('•', '·')
+            .split(SEPARATORS)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .dropWhile { it.uppercase() in BADGES } // quality badges like "4K" come first
@@ -86,8 +86,10 @@ data class Program(
         get() {
             val rest = parts.drop(1) // first part is the channel
             rest.firstOrNull { !looksLikeViews(it) && looksLikeTime(it) }?.let { return it }
-            // Date inside a combined part such as "1.2M views 3 days ago".
-            for (part in rest) TIME_PHRASES.firstNotNullOfOrNull { it.find(part) }?.let { return it.value.trim() }
+            // Date inside a combined part ("1.2M views 3 days ago"), or anywhere in a line that didn't split.
+            for (part in rest + description.orEmpty()) {
+                TIME_PHRASES.firstNotNullOfOrNull { it.find(part) }?.let { return it.value.trim() }
+            }
             // Last resort: a part with a number that isn't the view count (e.g. "2 Dec 2026").
             return rest.firstOrNull { !looksLikeViews(it) && it.any(Char::isDigit) }
         }
@@ -118,8 +120,19 @@ data class Program(
 
         /** A time phrase inside a longer text: "3 days ago", "5 uur geleden", "vor 2 Tagen", "hace 3 días". */
         val TIME_PHRASES = listOf(
-            Regex("\\d+\\s*\\p{L}+\\s+(ago|geleden|fa|sedan|siden|sitten|temu|назад|önce)", RegexOption.IGNORE_CASE),
-            Regex("(vor|hace|il y a|há)\\s+\\d+\\s*\\p{L}+", RegexOption.IGNORE_CASE),
+            Regex("(streamed\\s+|gestreamd\\s+)?\\d+\\s*[\\p{L}.]+\\s+(ago|geleden|fa|sedan|siden|sitten|temu|назад|önce)", RegexOption.IGNORE_CASE),
+            Regex("(vor|hace|il y a|há)\\s+\\d+\\s*[\\p{L}.]+", RegexOption.IGNORE_CASE),
+        )
+
+        /**
+         * What separates the parts: a bullet or similar symbol, or a wide gap. SmartTube's source uses " • ",
+         * but on the Shield the parts arrive separated by wide spaces.
+         */
+        val SEPARATORS = Regex(
+            "\\s*[•·●∙⋅‧|]\\s*" +                       // bullets
+                "|\\s+[^\\p{L}\\p{N}\\s.,'’()\\-]\\s+" + // any other lone symbol between spaces
+                "|[\\s\\u00A0\\u2000-\\u200B\\u3000]{2,}" + // two or more (wide) spaces
+                "|[\\t\\u2002\\u2003\\u2007\\u3000]",     // tab or a single wide space
         )
 
         val BADGES = setOf("4K", "8K", "HD", "HDR", "CC", "NEW", "VR180", "360°", "360", "LIVE")
