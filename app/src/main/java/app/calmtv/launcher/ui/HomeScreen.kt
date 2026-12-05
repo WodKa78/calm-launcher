@@ -52,7 +52,9 @@ import app.calmtv.launcher.data.Packages
 import app.calmtv.launcher.data.Program
 import app.calmtv.launcher.data.RowSpec
 import app.calmtv.launcher.data.UpdateState
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -309,7 +311,12 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
     val width = if (program.wide) d.cardW else d.cardH
     val height = if (program.wide) d.cardH else d.cardH * 1.5f
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val context = LocalContext.current
+    val softRequest = remember(program.imageUri) {
+        ImageRequest.Builder(context).data(program.imageUri).transformations(SoftenTransformation()).build()
+    }
+    // Room between card and text so the focus ring never covers the title.
+    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FocusCard(
             onClick = onClick,
             onLongClick = onLongClick,
@@ -324,12 +331,23 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            // Unfocused cards are softened and dimmed so the home screen stays calm; the focused one is crisp.
+            if (!focused) {
+                AsyncImage(
+                    model = softRequest,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.isLight) 0.18f else 0.32f)))
+            }
             if (program.durationMs > 0 && program.positionMs > 0) {
                 val frac = (program.positionMs.toFloat() / program.durationMs).coerceIn(0f, 1f)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x40FFFFFF)))
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac).height(3.dp).background(p.accent))
             }
         }
+        Spacer(Modifier.height(RingWidth + RingGap + 2.dp))
         // The focused card's title scrolls so the whole subject can be read.
         Txt(
             program.title,
@@ -337,6 +355,15 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
             size = 12.sp,
             weight = FontWeight.Medium,
         )
-        program.subtitle?.let { Txt(it, size = 11.sp, color = p.muted) }
+        // Posting time first so it's always visible, then the channel.
+        val meta = listOfNotNull(program.postedAgo, program.channel).joinToString(" · ")
+        if (meta.isNotEmpty()) {
+            Txt(
+                meta,
+                Modifier.fillMaxWidth().then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
+                size = 11.sp,
+                color = p.muted,
+            )
+        }
     }
 }

@@ -61,7 +61,18 @@ data class Program(
     val intentUri: String?,
     val durationMs: Long,
     val positionMs: Long,
-)
+    /** The app's short description; for YouTube rows "Channel • 1.2M views • 3 days ago". */
+    val description: String? = null,
+) {
+    private val parts: List<String>
+        get() = description.orEmpty().split(Regex("\\s*[•·|]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** When the video was posted ("3 days ago"), taken from the last part of the description. */
+    val postedAgo: String? get() = parts.takeIf { it.size >= 2 }?.last()
+
+    /** Channel name: the first part of the description, else the author column. */
+    val channel: String? get() = parts.firstOrNull()?.takeIf { parts.size >= 2 } ?: subtitle
+}
 
 /**
  * Reads other apps' home-screen rows from the system TV provider — the same data the stock
@@ -240,6 +251,7 @@ class TvRowsRepository(private val context: Context) {
             intentUri = str("intent_uri"),
             durationMs = long("duration_millis") ?: 0L,
             positionMs = long("last_playback_position_millis") ?: 0L,
+            description = str("short_description")?.takeIf { it.isNotBlank() },
         )
     }
 
