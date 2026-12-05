@@ -49,31 +49,60 @@ class Updater(private val context: Context) {
     fun currentVersionName(): String =
         pm.getPackageInfo(context.packageName, 0).versionName ?: "?"
 
-    /** Latest published release, or null if there is none with an APK attached. */
+    /**
+     * Latest published release, or null if there is none.
+     * Uses github.com's own "latest release" redirect rather than the GitHub API: the API allows only
+     * 60 anonymous requests per hour per internet address (shared with VPNs/proxies) and answers 403 after that.
+     */
     suspend fun latest(): UpdateInfo? = withContext(Dispatchers.IO) {
+        val tag = (runCatching { latestTagFromRedirect() }.getOrNull() ?: latestTagFromApi())
+            ?: return@withContext null
+        val code = tag.substringAfterLast('.').toLongOrNull() ?: return@withContext null
+        UpdateInfo(
+            versionCode = code,
+            versionName = tag.removePrefix("v"),
+            apkUrl = "https://github.com/$REPO/releases/download/$tag/$APK_NAME",
+            sizeBytes = 0L,
+        )
+    }
+
+    /** github.com/<repo>/releases/latest redirects to …/releases/tag/<tag>. */
+    private fun latestTagFromRedirect(): String? {
+        val conn = URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection
+        return try {
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "HEAD"
+            conn.setRequestProperty("User-Agent", "CalmLauncher")
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            val code = conn.responseCode
+            val target = when (code) {
+                in 300..399 -> conn.getHeaderField("Location")
+                200 -> conn.url.toString() // a proxy already followed the redirect
+                else -> error("GitHub answered $code")
+            }
+            target?.substringAfter("/releases/tag/", "")?.substringBefore('?')?.takeIf { it.isNotBlank() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Fallback: the GitHub API (rate-limited). Error messages include GitHub's explanation. */
+    private fun latestTagFromApi(): String? {
         val conn = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
-        try {
+        return try {
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "CalmLauncher")
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
-            if (conn.responseCode != 200) error("GitHub answered ${conn.responseCode}")
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            val tag = json.optString("tag_name")                 // e.g. "v0.1.7"; the last number is the build number
-            val code = tag.substringAfterLast('.').toLongOrNull() ?: return@withContext null
-            val assets = json.optJSONArray("assets") ?: return@withContext null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) {
-                    return@withContext UpdateInfo(
-                        versionCode = code,
-                        versionName = tag.removePrefix("v"),
-                        apkUrl = a.getString("browser_download_url"),
-                        sizeBytes = a.optLong("size"),
-                    )
-                }
+            val code = conn.responseCode
+            if (code != 200) {
+                val why = runCatching {
+                    JSONObject(conn.errorStream.bufferedReader().use { it.readText() }).optString("message")
+                }.getOrNull()
+                error("GitHub answered $code" + (why?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""))
             }
-            null
+            JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optString("tag_name").takeIf { it.isNotBlank() }
         } finally {
             conn.disconnect()
         }
@@ -152,5 +181,6 @@ class Updater(private val context: Context) {
 
     companion object {
         const val REPO = "WodKa78/calm-launcher"
+        const val APK_NAME = "CalmLauncher.apk"
     }
 }
