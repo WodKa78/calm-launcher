@@ -15,6 +15,7 @@ import app.calmtv.launcher.data.Packages
 import app.calmtv.launcher.data.PrefsStore
 import app.calmtv.launcher.data.Program
 import app.calmtv.launcher.data.RowSpec
+import app.calmtv.launcher.data.SavedVideo
 import app.calmtv.launcher.data.Settings
 import app.calmtv.launcher.data.Starter
 import app.calmtv.launcher.data.ThemeId
@@ -115,7 +116,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Reload row contents whenever the list of added rows changes.
         viewModelScope.launch {
-            prefs.settings.map { it.rows }.distinctUntilChanged().collect { refreshRows() }
+            prefs.settings.map { it.rows to it.watchLater }.distinctUntilChanged().collect { refreshRows() }
         }
         // Reload when any app updates its rows (debounced).
         viewModelScope.launch {
@@ -383,6 +384,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             val contents = specs.map { spec ->
                 val programs = when (spec.kind) {
                     RowSpec.Kind.PLAY_NEXT -> tv.playNext()
+                    RowSpec.Kind.WATCH_LATER -> prefs.settings.value.watchLater.mapIndexed { i, v ->
+                        Program(
+                            id = -1L - i, pkg = v.pkg, title = v.title, subtitle = null, imageUri = v.imageUri,
+                            wide = true, intentUri = v.intentUri, durationMs = v.durationMs, positionMs = 0L,
+                            description = v.description,
+                        )
+                    }
                     RowSpec.Kind.CHANNEL -> {
                         val ch = channels.firstOrNull { it.pkg == spec.pkg && it.key == spec.channelKey }
                             ?: channels.firstOrNull { it.pkg == spec.pkg && it.name == spec.title }
@@ -432,6 +440,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun removeRow(key: String) {
         prefs.update { s -> s.copy(rows = s.rows.filterNot { it.key == key }) }
         closeOverlay()
+    }
+
+    // ---- watch later ------------------------------------------------------------------------
+
+    /** Same video, whichever row it came from: its YouTube id when it has one. */
+    fun videoKey(p: Program): String =
+        p.intentUri?.let { Starter.youtubeVideoId(it) }?.let { "yt:$it" } ?: "${p.pkg}:${p.intentUri ?: p.title}"
+
+    fun isSavedForLater(p: Program): Boolean = prefs.settings.value.watchLater.any { it.key == videoKey(p) }
+
+    fun saveForLater(p: Program) {
+        val key = videoKey(p)
+        prefs.update { s ->
+            if (s.watchLater.any { it.key == key }) return@update s
+            val video = SavedVideo(key, p.pkg, p.title, p.imageUri, p.intentUri, p.description, p.durationMs, System.currentTimeMillis())
+            // The Watch later row appears the first time something is saved (at the end; it can be moved).
+            val rows = if (s.rows.any { it.kind == RowSpec.Kind.WATCH_LATER }) s.rows else s.rows + RowSpec.WATCH_LATER
+            s.copy(watchLater = listOf(video) + s.watchLater, rows = rows)
+        }
+        closeOverlay()
+    }
+
+    fun removeFromLater(p: Program) {
+        val key = videoKey(p)
+        prefs.update { s -> s.copy(watchLater = s.watchLater.filterNot { it.key == key }) }
+        closeOverlay()
+    }
+
+    fun toggleWatchLaterRow() = prefs.update { s ->
+        if (s.rows.any { it.kind == RowSpec.Kind.WATCH_LATER }) s.copy(rows = s.rows.filterNot { it.kind == RowSpec.Kind.WATCH_LATER })
+        else s.copy(rows = s.rows + RowSpec.WATCH_LATER)
     }
 
     fun openProgram(p: Program) {

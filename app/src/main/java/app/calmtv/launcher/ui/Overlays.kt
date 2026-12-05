@@ -126,6 +126,16 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                             focusRequester = if (ch == ui.available.first()) first else null,
                         )
                     }
+                    item(key = "watch-later") {
+                        PickRow(
+                            title = "Watch later",
+                            source = "Videos you saved · ${ui.settings.watchLater.size}",
+                            mark = { AppMark("W", null, 30.dp) },
+                            isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.WATCH_LATER },
+                            onClick = { vm.toggleWatchLaterRow() },
+                            focusRequester = null,
+                        )
+                    }
                     item(key = "play-next") {
                         PickRow(
                             title = "Play Next",
@@ -238,6 +248,11 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
     val actions = buildList<Pair<String, () -> Unit>> {
         if (program != null) {
             add("Open" to { vm.closeOverlay(); vm.openProgram(program) })
+            if (spec?.kind == RowSpec.Kind.WATCH_LATER || vm.isSavedForLater(program)) {
+                add("Remove from Watch later" to { vm.removeFromLater(program) })
+            } else {
+                add("Watch later" to { vm.saveForLater(program) })
+            }
             if (program.pkg in Packages.YOUTUBE_SOURCES) {
                 if (ui.tizenTubeInstalled) add("Open in TizenTube" to { vm.openProgramInTizenTube(program) })
                 add("Open in YouTube" to { vm.openProgramInYouTube(program) })

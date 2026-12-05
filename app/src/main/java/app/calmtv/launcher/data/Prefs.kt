@@ -28,10 +28,26 @@ data class RowSpec(
     val channelKey: String,
     val title: String,
 ) {
-    enum class Kind { CHANNEL, PLAY_NEXT }
+    enum class Kind { CHANNEL, PLAY_NEXT, WATCH_LATER }
+
+    companion object {
+        val WATCH_LATER = RowSpec(Kind.WATCH_LATER, "calm", "watch_later", "Watch later")
+    }
 
     val key: String get() = "${kind.name}|$pkg|$channelKey"
 }
+
+/** A video saved with "Watch later"; kept on this device only. */
+data class SavedVideo(
+    val key: String,
+    val pkg: String,
+    val title: String,
+    val imageUri: String?,
+    val intentUri: String?,
+    val description: String?,
+    val durationMs: Long,
+    val savedAt: Long,
+)
 
 data class Settings(
     val theme: ThemeId = ThemeId.NIGHT,
@@ -47,6 +63,8 @@ data class Settings(
     val hidden: Set<String> = emptySet(),
     val rows: List<RowSpec> = emptyList(),
     val favouritesInitialised: Boolean = false,
+    /** Watch later list, newest first. */
+    val watchLater: List<SavedVideo> = emptyList(),
 )
 
 /** Settings in one small JSON blob in SharedPreferences. No database, no extra libraries. */
@@ -79,6 +97,15 @@ class PrefsStore(context: Context) {
         put("appOrder", JSONArray(s.appOrder))
         put("hidden", JSONArray(s.hidden.toList()))
         put("favouritesInitialised", s.favouritesInitialised)
+        put("watchLater", JSONArray().apply {
+            s.watchLater.forEach { v ->
+                put(JSONObject().apply {
+                    put("key", v.key); put("pkg", v.pkg); put("title", v.title)
+                    put("imageUri", v.imageUri ?: ""); put("intentUri", v.intentUri ?: "")
+                    put("description", v.description ?: ""); put("durationMs", v.durationMs); put("savedAt", v.savedAt)
+                })
+            }
+        })
         put("rows", JSONArray().apply {
             s.rows.forEach { r ->
                 put(JSONObject().apply {
@@ -104,6 +131,21 @@ class PrefsStore(context: Context) {
             appOrder = o.optJSONArray("appOrder").strings(),
             hidden = o.optJSONArray("hidden").strings().toSet(),
             favouritesInitialised = o.optBoolean("favouritesInitialised", false),
+            watchLater = o.optJSONArray("watchLater")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val v = arr.optJSONObject(i) ?: return@mapNotNull null
+                    SavedVideo(
+                        key = v.optString("key"),
+                        pkg = v.optString("pkg"),
+                        title = v.optString("title"),
+                        imageUri = v.optString("imageUri").ifBlank { null },
+                        intentUri = v.optString("intentUri").ifBlank { null },
+                        description = v.optString("description").ifBlank { null },
+                        durationMs = v.optLong("durationMs"),
+                        savedAt = v.optLong("savedAt"),
+                    )
+                }
+            } ?: emptyList(),
             rows = o.optJSONArray("rows")?.let { arr ->
                 (0 until arr.length()).mapNotNull { i ->
                     val r = arr.optJSONObject(i) ?: return@mapNotNull null
