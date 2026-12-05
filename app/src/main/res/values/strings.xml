@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Calm Launcher</string>
+    <string name="home_override_label">Calm Launcher · Home button</string>
+    <string name="home_override_description">Opens Calm Launcher whenever the stock Android TV home screen appears, so the Home button leads to Calm Launcher. It only notices that the stock home screen opened; it reads nothing on screen.</string>
 </resources>

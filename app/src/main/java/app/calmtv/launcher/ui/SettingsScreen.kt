@@ -37,7 +37,12 @@ import app.calmtv.launcher.data.ThemeId
 import kotlinx.coroutines.delay
 
 @Composable
-fun SettingsScreen(ui: UiState, vm: LauncherViewModel) {
+fun SettingsScreen(
+    ui: UiState,
+    vm: LauncherViewModel,
+    makeDefault: () -> Unit,
+    openAccessibilitySettings: () -> Unit,
+) {
     val p = LocalPalette.current
     val s = ui.settings
     val first = remember { FocusRequester() }
@@ -60,6 +65,8 @@ fun SettingsScreen(ui: UiState, vm: LauncherViewModel) {
                 PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })
             }
         }
+
+        item { DefaultLauncherSection(ui, makeDefault, openAccessibilitySettings) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,6 +129,56 @@ fun SettingsScreen(ui: UiState, vm: LauncherViewModel) {
         }
 
         item { UpdatesSection(ui, vm) }
+    }
+}
+
+@Composable
+private fun DefaultLauncherSection(ui: UiState, makeDefault: () -> Unit, openAccessibilitySettings: () -> Unit) {
+    val p = LocalPalette.current
+    val status = when {
+        ui.isDefaultHome -> "Calm Launcher is your default home screen."
+        ui.homeOverrideOn -> "The Home button opens Calm Launcher."
+        else -> "The Home button still opens the stock home screen."
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Default launcher")
+        Txt(status, size = 14.sp, weight = FontWeight.SemiBold, color = if (ui.isDefaultHome || ui.homeOverrideOn) p.accent else p.text)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Txt("Make default home app", size = 14.sp, weight = FontWeight.Medium)
+                Txt(
+                    ui.defaultLauncherNote ?: "Uses Android's own setting, where this TV has one.",
+                    size = 12.sp,
+                    color = p.muted,
+                    maxLines = 3,
+                )
+            }
+            if (ui.isDefaultHome) Txt("Done ✓", size = 13.sp, color = p.accent)
+            else PillButton("Make default", onClick = makeDefault, selected = true)
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Txt("Home button opens Calm Launcher (Shield)", size = 14.sp, weight = FontWeight.Medium)
+                Txt(
+                    if (ui.homeOverrideOn) "On. Turn it off in Accessibility to get the stock home screen back."
+                    else "No computer needed: in Accessibility, open \"Calm Launcher · Home button\" and turn it on.",
+                    size = 12.sp,
+                    color = p.muted,
+                    maxLines = 3,
+                )
+            }
+            PillButton(if (ui.homeOverrideOn) "Settings" else "Turn on", onClick = openAccessibilitySettings, selected = !ui.homeOverrideOn)
+        }
     }
 }
 

@@ -1,6 +1,8 @@
 package app.calmtv.launcher
 
 import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -60,6 +62,13 @@ data class UiState(
     val youtubeInstalled: Boolean = false,
     val diagnostics: Diagnostics? = null,
     val moving: Moving? = null,
+    /** All apps screen: OK ticks favourites on/off instead of opening apps. */
+    val pickFavourites: Boolean = false,
+    /** Calm Launcher is the system's default home app. */
+    val isDefaultHome: Boolean = false,
+    /** The Home button takeover (accessibility service) is switched on. */
+    val homeOverrideOn: Boolean = false,
+    val defaultLauncherNote: String? = null,
     val update: UpdateState = UpdateState.Idle,
     val versionName: String = "",
     /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
@@ -137,6 +146,30 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- default launcher -------------------------------------------------------------------
+
+    fun refreshLauncherStatus() {
+        val ctx = getApplication<Application>()
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val defaultPkg = runCatching {
+            ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        }.getOrNull()
+        _ui.update {
+            it.copy(isDefaultHome = defaultPkg == ctx.packageName, homeOverrideOn = HomeOverrideService.isEnabled(ctx))
+        }
+    }
+
+    /** Called after Android's "default home app" request or screen closes. */
+    fun onDefaultRequestFinished(launched: Boolean) {
+        refreshLauncherStatus()
+        val note = when {
+            _ui.value.isDefaultHome -> null
+            !launched -> "This TV has no setting for the default home app. Use the Home button option below."
+            else -> "Android didn't switch the home app. On the Shield, use the Home button option below."
+        }
+        _ui.update { it.copy(defaultLauncherNote = note) }
+    }
+
     // ---- self-update ----------------------------------------------------------------------
 
     fun checkForUpdate(manual: Boolean = true) {
@@ -196,11 +229,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                     tizenTubeInstalled = appsRepo.isInstalled(Packages.TIZENTUBE),
                     youtubeInstalled = appsRepo.isInstalled(Packages.YOUTUBE),
                 )
-            }
-            if (!prefs.settings.value.favouritesInitialised) {
-                val installed = apps.map { it.pkg }.toSet()
-                val defaults = listOf(Packages.KODI, Packages.YOUTUBE, Packages.TIZENTUBE).filter { it in installed }
-                prefs.update { it.copy(favourites = defaults, favouritesInitialised = true) }
             }
         }
     }
@@ -279,6 +307,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         _ui.update { it.copy(hasTvPermission = tv.hasPermission()) }
+        refreshLauncherStatus()
         // Came back from "Install unknown apps" with the permission granted: carry on with the update.
         if (_ui.value.update is UpdateState.NeedsPermission && updater.canInstall()) installUpdate()
         // Came back from the installer without installing (e.g. pressed Cancel): offer it again.
@@ -410,10 +439,15 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- navigation ------------------------------------------------------------------------
 
-    fun show(screen: Screen) = _ui.update { it.copy(screen = screen, overlay = null) }
+    fun show(screen: Screen) = _ui.update { it.copy(screen = screen, overlay = null, pickFavourites = false) }
+
+    fun openAllApps(pickFavourites: Boolean) =
+        _ui.update { it.copy(screen = Screen.APPS, overlay = null, pickFavourites = pickFavourites) }
+
+    fun togglePickFavourites() = _ui.update { it.copy(pickFavourites = !it.pickFavourites) }
 
     fun goHome() = _ui.update {
-        it.copy(screen = Screen.HOME, overlay = null, focusHomeToken = it.focusHomeToken + 1)
+        it.copy(screen = Screen.HOME, overlay = null, pickFavourites = false, focusHomeToken = it.focusHomeToken + 1)
     }
 
     fun openOverlay(o: Overlay) {

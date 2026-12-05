@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.calmtv.launcher.APP_COLUMNS
 import app.calmtv.launcher.Area
 import app.calmtv.launcher.LauncherViewModel
 import app.calmtv.launcher.Overlay
@@ -65,8 +63,7 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     // One focus handle per tile, so focus can follow a tile while it is being moved.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
-    val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) }
-        ?: ui.orderedApps.firstOrNull()?.let { tileKey(Area.APPS, it.pkg) }
+    val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) } ?: ALL_APPS_KEY
 
     // Put focus on the first tile at start, after returning home and after closing a panel.
     LaunchedEffect(ui.focusHomeToken, ui.overlay == null, ui.apps.isNotEmpty()) {
@@ -91,26 +88,6 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     ) {
         item(key = "top") { TopBar(ui, vm) }
         item(key = "favourites") { Favourites(ui, vm, favs, requesters) }
-        item(key = "apps-header") { AppsHeader(ui, vm) }
-        itemsIndexed(ui.orderedApps.chunked(APP_COLUMNS), key = { i, _ -> "apps-row-$i" }) { _, rowApps ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = SideMargin),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                rowApps.forEach { app ->
-                    val moving = ui.moving?.let { it.area == Area.APPS && it.pkg == app.pkg } == true
-                    AppBannerTile(
-                        app = app,
-                        modifier = Modifier.weight(1f).moveKeys(moving, vm::moveBy, vm::endMove),
-                        onClick = { vm.launchApp(app.pkg) },
-                        onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg, Area.APPS)) },
-                        focusRequester = requesters.getOrPut(tileKey(Area.APPS, app.pkg)) { FocusRequester() },
-                        moving = moving,
-                    )
-                }
-                repeat(APP_COLUMNS - rowApps.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
         items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) }
         item(key = "add") {
             Box(Modifier.padding(start = SideMargin, top = 4.dp)) {
@@ -178,6 +155,9 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
 
 fun tileKey(area: Area, pkg: String) = "${area.name}:$pkg"
 
+const val ALL_APPS_KEY = "all-apps"
+
+/** Row 1: only the apps you picked, in your order, then All apps. */
 @Composable
 private fun Favourites(
     ui: UiState,
@@ -186,112 +166,46 @@ private fun Favourites(
     requesters: MutableMap<String, FocusRequester>,
 ) {
     val d = LocalDims.current
-    val p = LocalPalette.current
-    val big = favs.take(2)
-    val small = favs.drop(2)
     fun isMoving(pkg: String) = ui.moving?.let { it.area == Area.FAVOURITES && it.pkg == pkg } == true
-    fun req(pkg: String) = requesters.getOrPut(tileKey(Area.FAVOURITES, pkg)) { FocusRequester() }
+    fun req(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("Favourites", Modifier.padding(horizontal = SideMargin))
-        if (favs.isEmpty()) {
-            Txt(
-                "No favourites yet. Hold OK on an app below and choose Add to favourites.",
-                Modifier.padding(horizontal = SideMargin, vertical = 6.dp),
-                size = 13.sp,
-                color = p.muted,
-            )
-            return@Column
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(start = SideMargin).height(d.bigH + 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionLabel(
+            if (favs.isEmpty()) "Favourites · choose yours in All apps" else "Favourites",
+            Modifier.padding(horizontal = SideMargin),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = SideMargin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            big.forEach { app ->
-                BigAppCard(
-                    app,
+            items(favs, key = { it.pkg }) { app ->
+                val moving = isMoving(app.pkg)
+                AppBannerTile(
+                    app = app,
+                    modifier = Modifier.width(d.favW).moveKeys(moving, vm::moveBy, vm::endMove),
                     onClick = { vm.launchApp(app.pkg) },
                     onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg, Area.FAVOURITES)) },
-                    focusRequester = req(app.pkg),
-                    moving = isMoving(app.pkg),
-                    modifier = Modifier.moveKeys(isMoving(app.pkg), vm::moveBy, vm::endMove),
+                    focusRequester = req(tileKey(Area.FAVOURITES, app.pkg)),
+                    moving = moving,
                 )
             }
-            if (small.isNotEmpty()) {
-                LazyHorizontalGrid(
-                    rows = GridCells.Fixed(2),
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(start = 2.dp, end = SideMargin, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(small, key = { it.pkg }) { app ->
-                        SmallAppTile(
-                            label = app.label,
-                            icon = app.icon,
-                            onClick = { vm.launchApp(app.pkg) },
-                            onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg, Area.FAVOURITES)) },
-                            focusRequester = req(app.pkg),
-                            moving = isMoving(app.pkg),
-                            modifier = Modifier.moveKeys(isMoving(app.pkg), vm::moveBy, vm::endMove),
-                        )
+            item(key = ALL_APPS_KEY) {
+                val p = LocalPalette.current
+                FocusCard(
+                    onClick = { vm.openAllApps(pickFavourites = favs.isEmpty()) },
+                    modifier = Modifier.size(d.favW, d.favW * 9f / 16f),
+                    shape = RoundedCornerShape(10.dp),
+                    focusRequester = req(ALL_APPS_KEY),
+                ) { _ ->
+                    Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    ) {
+                        if (favs.isEmpty()) PlusIcon(p.text, 22.dp) else GridIcon(p.text, 20.dp)
+                        Txt(if (favs.isEmpty()) "Choose favourites" else "All apps", size = 13.sp, weight = FontWeight.Medium)
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppsHeader(ui: UiState, vm: LauncherViewModel) {
-    val hiddenCount = ui.apps.count { it.pkg in ui.settings.hidden }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = SideMargin),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SectionLabel("Apps · hold OK to move, favourite or hide")
-        Spacer(Modifier.weight(1f))
-        if (ui.settings.appOrder.isNotEmpty()) PillButton("Sort A–Z", onClick = { vm.resetAppOrder() })
-        if (hiddenCount > 0) PillButton("Hidden apps ($hiddenCount)", onClick = { vm.show(Screen.APPS) })
-    }
-}
-
-@Composable
-private fun BigAppCard(
-    app: AppInfo,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    focusRequester: FocusRequester?,
-    moving: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val d = LocalDims.current
-    val p = LocalPalette.current
-    FocusCard(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = modifier.size(d.bigW, d.bigH),
-        shape = RoundedCornerShape(14.dp),
-        background = if (moving) p.accent else p.surface,
-        focusRequester = focusRequester,
-        focusScale = 1.05f,
-    ) { _ ->
-        if (app.banner != null && !moving) {
-            Image(app.banner, contentDescription = app.label, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Column(
-                Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                AppMark(app.label, app.icon, 44.dp)
-                Txt(
-                    if (moving) "◀  ${app.label}  ▶" else app.label,
-                    size = 18.sp,
-                    weight = FontWeight.SemiBold,
-                    color = if (moving) p.onAccent else p.text,
-                )
             }
         }
     }

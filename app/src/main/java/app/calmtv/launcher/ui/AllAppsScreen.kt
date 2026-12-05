@@ -3,7 +3,11 @@ package app.calmtv.launcher.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +65,12 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
                 color = p.muted,
             )
             Spacer(Modifier.weight(1f))
+            PillButton(
+                if (ui.pickFavourites) "Done choosing" else "Choose favourites",
+                onClick = { if (ui.pickFavourites) vm.goHome() else vm.togglePickFavourites() },
+                selected = ui.pickFavourites,
+            )
+            Spacer(Modifier.width(10.dp))
             if (hiddenCount > 0) {
                 PillButton(
                     if (ui.showHidden) "Hide hidden apps" else "Show hidden apps",
@@ -69,7 +79,8 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
             }
         }
         Txt(
-            "Hold OK on an app for options: favourite, move, hide, app info.",
+            if (ui.pickFavourites) "Press OK to add or remove a favourite (★). They appear in the first row of the home screen, in the order you pick them."
+            else "Hold OK on an app for options: favourite, hide, app info. Move favourites on the home screen.",
             Modifier.padding(horizontal = SideMargin, vertical = 6.dp),
             size = 12.sp,
             color = p.muted,
@@ -86,7 +97,8 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
                 AppBannerTile(
                     app = app,
                     modifier = Modifier.fillMaxWidth().alpha(if (hidden) 0.45f else 1f),
-                    onClick = { vm.launchApp(app.pkg) },
+                    onClick = { if (ui.pickFavourites) vm.toggleFavourite(app.pkg) else vm.launchApp(app.pkg) },
+                    favourite = app.pkg in ui.settings.favourites,
                     onLongClick = { vm.openOverlay(Overlay.AppMenu(app.pkg, Area.APPS)) },
                     focusRequester = if (i == 0) first else null,
                 )
@@ -104,6 +116,7 @@ fun AppBannerTile(
     onLongClick: () -> Unit,
     focusRequester: FocusRequester?,
     moving: Boolean = false,
+    favourite: Boolean = false,
 ) {
     val p = LocalPalette.current
     FocusCard(
@@ -129,6 +142,14 @@ fun AppBannerTile(
                     weight = FontWeight.Medium,
                     color = if (moving) p.onAccent else p.text,
                 )
+            }
+        }
+        if (favourite) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(p.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Txt("★", size = 11.sp, color = p.onAccent)
             }
         }
     }

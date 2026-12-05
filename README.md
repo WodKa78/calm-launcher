@@ -51,6 +51,14 @@ When there's a new one, an **Update to …** button appears on the home screen (
 
 ## Make it the home screen
 
+**From the launcher (no computer):** Themes → Default launcher.
+- *Make default* uses Android's own "default home app" choice where the TV has one.
+- *Home button opens Calm Launcher (Shield)*: the Shield has no such choice, so turn on
+  **Calm Launcher · Home button** under Settings → Device Preferences → Accessibility. It brings
+  Calm Launcher forward whenever the stock home screen appears, and reads nothing on screen.
+
+**With a computer (replaces the stock launcher completely):**
+
 The Shield has no setting to choose a launcher, so the stock one is switched off with adb.
 **Do step 1 first** — it matters for YouTube's row.
 

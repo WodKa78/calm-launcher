@@ -4,7 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.role.RoleManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +22,9 @@ class MainActivity : ComponentActivity() {
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onPermissionResult() }
 
+    private val defaultHomeRequest =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.onDefaultRequestFinished(launched = true) }
+
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             vm.onPackageChanged(intent.data?.schemeSpecificPart)
@@ -27,7 +33,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LauncherApp(vm, requestPermission = ::requestTvPermission) }
+        setContent {
+            LauncherApp(
+                vm,
+                requestPermission = ::requestTvPermission,
+                makeDefault = ::makeDefaultLauncher,
+                openAccessibilitySettings = ::openAccessibilitySettings,
+            )
+        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -60,6 +73,27 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(packageReceiver) }
         super.onDestroy()
+    }
+
+    /**
+     * Asks Android to make this the default home app: the system "default home app" dialog where it exists
+     * (Android 10+), else the Home settings screen. Many TVs, including the Shield, offer neither.
+     */
+    private fun makeDefaultLauncher() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                val ok = runCatching { defaultHomeRequest.launch(rm.createRequestRoleIntent(RoleManager.ROLE_HOME)) }.isSuccess
+                if (ok) return
+            }
+        }
+        val ok = runCatching { defaultHomeRequest.launch(Intent(Settings.ACTION_HOME_SETTINGS)) }.isSuccess
+        if (!ok) vm.onDefaultRequestFinished(launched = false)
+    }
+
+    private fun openAccessibilitySettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     }
 
     private fun requestTvPermission() {

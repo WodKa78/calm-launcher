@@ -21,7 +21,12 @@ import app.calmtv.launcher.Overlay
 import app.calmtv.launcher.Screen
 
 @Composable
-fun LauncherApp(vm: LauncherViewModel, requestPermission: () -> Unit) {
+fun LauncherApp(
+    vm: LauncherViewModel,
+    requestPermission: () -> Unit,
+    makeDefault: () -> Unit,
+    openAccessibilitySettings: () -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val pal = palette(ui.settings.theme, ui.settings.accent)
 
@@ -44,7 +49,7 @@ fun LauncherApp(vm: LauncherViewModel, requestPermission: () -> Unit) {
                 when (ui.screen) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
-                    Screen.SETTINGS -> SettingsScreen(ui, vm)
+                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings)
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }

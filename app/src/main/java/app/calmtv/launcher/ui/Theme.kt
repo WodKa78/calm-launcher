@@ -78,11 +78,12 @@ data class Dims(
     val tileH: Dp,
     val cardW: Dp,
     val cardH: Dp,
+    val favW: Dp,
 )
 
 fun dims(size: CardSize): Dims = when (size) {
-    CardSize.COMFORTABLE -> Dims(bigW = 256.dp, bigH = 144.dp, tileW = 152.dp, tileH = 64.dp, cardW = 168.dp, cardH = 95.dp)
-    CardSize.COMPACT -> Dims(bigW = 208.dp, bigH = 117.dp, tileW = 140.dp, tileH = 50.dp, cardW = 136.dp, cardH = 77.dp)
+    CardSize.COMFORTABLE -> Dims(bigW = 256.dp, bigH = 144.dp, tileW = 152.dp, tileH = 64.dp, cardW = 168.dp, cardH = 95.dp, favW = 200.dp)
+    CardSize.COMPACT -> Dims(bigW = 208.dp, bigH = 117.dp, tileW = 140.dp, tileH = 50.dp, cardW = 136.dp, cardH = 77.dp, favW = 164.dp)
 }
 
 val LocalPalette = staticCompositionLocalOf { palette(ThemeId.NIGHT, 0) }

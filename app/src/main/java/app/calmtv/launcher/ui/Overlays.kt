@@ -224,7 +224,6 @@ fun AppMenu(pkg: String, area: Area, ui: UiState, vm: LauncherViewModel) {
         add("Open" to { vm.closeOverlay(); vm.launchApp(pkg) })
         add((if (isFav) "Remove from favourites" else "Add to favourites") to { vm.toggleFavourite(pkg); vm.closeOverlay() })
         if (area == Area.FAVOURITES && isFav && s.favourites.size > 1) add("Move in favourites" to { vm.startMove(pkg, Area.FAVOURITES) })
-        if (area == Area.APPS && !isHidden) add("Move" to { vm.startMove(pkg, Area.APPS) })
         add((if (isHidden) "Show in launcher" else "Hide from launcher") to { vm.toggleHidden(pkg); vm.closeOverlay() })
         add("App info" to { vm.openAppInfo(pkg) })
     }
