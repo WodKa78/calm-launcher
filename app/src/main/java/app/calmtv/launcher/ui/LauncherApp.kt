@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.calmtv.launcher.LauncherViewModel
 import app.calmtv.launcher.Overlay
 import app.calmtv.launcher.Screen
+import app.calmtv.launcher.data.CardSize
 
 @Composable
 fun LauncherApp(
@@ -32,7 +33,8 @@ fun LauncherApp(
 
     CompositionLocalProvider(
         LocalPalette provides pal,
-        LocalDims provides dims(ui.settings.cardSize),
+        // The size setting only changes the favourites row; everything else stays at Medium.
+        LocalDims provides dims(CardSize.MEDIUM).copy(favW = dims(ui.settings.cardSize).favW),
         LocalAnimations provides ui.settings.animations,
     ) {
         // Back: close a panel, then leave All apps / Themes. On the home screen Back does nothing.

@@ -117,7 +117,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingRow("Clock", listOf("12-hour", "24-hour"), if (s.clock24) 1 else 0) { vm.setClock24(it == 1) }
-                SettingRow("Card size", CardSize.entries.map { it.label }, s.cardSize.ordinal) {
+                SettingRow("Favourites size", CardSize.entries.map { it.label }, s.cardSize.ordinal) {
                     vm.setCardSize(CardSize.entries[it])
                 }
                 SettingRow("Animations", listOf("Off", "Subtle"), if (s.animations) 1 else 0) { vm.setAnimations(it == 1) }
