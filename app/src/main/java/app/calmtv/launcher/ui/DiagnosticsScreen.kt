@@ -117,6 +117,7 @@ fun DiagnosticsScreen(ui: UiState, vm: LauncherViewModel, requestPermission: () 
                     size = 12.sp,
                     color = p.muted,
                 )
+                ch.sample?.let { Txt(it, size = 12.sp, color = p.muted, maxLines = 3) }
             }
         }
     }

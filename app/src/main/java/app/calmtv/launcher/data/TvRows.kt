@@ -35,6 +35,8 @@ data class ChannelDiag(
     val browsable: Int?,
     val searchable: Int?,
     val programs: Int,
+    /** First card's title and raw description, to see what the app actually writes. */
+    val sample: String? = null,
 )
 
 data class Diagnostics(
@@ -76,18 +78,27 @@ data class Program(
             .filter { it.isNotEmpty() }
             .dropWhile { it.uppercase() in BADGES } // quality badges like "4K" come first
 
-    /** When the video was posted ("3 days ago"): the part after the channel name. */
+    /**
+     * When the video was posted ("3 days ago", "Streamed 2 weeks ago"). Found by what it says, not by its
+     * position: depending on the feed, YouTube puts the date in its own part or inside the views text.
+     */
     val postedAgo: String?
         get() {
-            val p = parts
-            if (p.size < 2) return null
-            val candidate = p[1]
-            // With only two parts the second may be the view count instead of a date.
-            return if (p.size == 2 && looksLikeViews(candidate)) null else candidate
+            val rest = parts.drop(1) // first part is the channel
+            rest.firstOrNull { !looksLikeViews(it) && looksLikeTime(it) }?.let { return it }
+            // Date inside a combined part such as "1.2M views 3 days ago".
+            for (part in rest) TIME_PHRASES.firstNotNullOfOrNull { it.find(part) }?.let { return it.value.trim() }
+            // Last resort: a part with a number that isn't the view count (e.g. "2 Dec 2026").
+            return rest.firstOrNull { !looksLikeViews(it) && it.any(Char::isDigit) }
         }
 
     /** Channel name: the first part of the description, else the author column. */
     val channel: String? get() = parts.firstOrNull()?.takeIf { parts.size >= 2 } ?: subtitle
+
+    private fun looksLikeTime(text: String): Boolean {
+        val t = text.lowercase()
+        return TIME_WORDS.any { it.containsMatchIn(t) } || TIME_WORDS_PLAIN.any { it in t }
+    }
 
     private fun looksLikeViews(text: String): Boolean {
         val t = text.lowercase()
@@ -96,6 +107,21 @@ data class Program(
 
     private companion object {
         /** "views" in common languages, to tell a view count apart from a posting date. */
+        /** "ago" and friends, matched as whole words. */
+        val TIME_WORDS = listOf(
+            "ago", "geleden", "fa", "vor", "il y a", "hace", "atrás", "temu", "sedan", "siden", "sitten",
+            "streamed", "premiered", "gestreamd", "uitgezonden", "trasmesso", "live",
+        ).map { Regex("\\b" + Regex.escape(it) + "\\b") }
+
+        /** Words in scripts where word boundaries don't apply. */
+        val TIME_WORDS_PLAIN = listOf("назад", "önce", "前", "전")
+
+        /** A time phrase inside a longer text: "3 days ago", "5 uur geleden", "vor 2 Tagen", "hace 3 días". */
+        val TIME_PHRASES = listOf(
+            Regex("\\d+\\s*\\p{L}+\\s+(ago|geleden|fa|sedan|siden|sitten|temu|назад|önce)", RegexOption.IGNORE_CASE),
+            Regex("(vor|hace|il y a|há)\\s+\\d+\\s*\\p{L}+", RegexOption.IGNORE_CASE),
+        )
+
         val BADGES = setOf("4K", "8K", "HD", "HDR", "CC", "NEW", "VR180", "360°", "360", "LIVE")
 
         val VIEW_WORDS = listOf("view", "weergave", "aufruf", "vue", "visualizz", "visualiza", "visualizaç", "просмотр", "wyświetle", "görüntüle", "visning", "katselu")
@@ -194,8 +220,16 @@ class TvRowsRepository(private val context: Context) {
         }
         val withCounts = channels.map { ch ->
             var n = 0
-            if (ch.id >= 0) query(TvContract.buildPreviewProgramsUriForChannel(ch.id)) { n++ }
-            ch.copy(programs = n)
+            var sample: String? = null
+            if (ch.id >= 0) query(TvContract.buildPreviewProgramsUriForChannel(ch.id)) { c ->
+                if (n == 0) {
+                    val p = c.toProgram(ch.pkg)
+                    sample = "\"${p.title}\" — description: ${p.description ?: "(none)"} → shows: " +
+                        listOfNotNull(p.postedAgo, p.channel).joinToString(" · ").ifEmpty { "(nothing)" }
+                }
+                n++
+            }
+            ch.copy(programs = n, sample = sample)
         }
         var allPreview = 0
         query(TvContract.PreviewPrograms.CONTENT_URI) { allPreview++ }
