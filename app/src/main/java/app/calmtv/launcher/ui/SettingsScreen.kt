@@ -66,7 +66,7 @@ fun SettingsScreen(
             }
         }
 
-        item { DefaultLauncherSection(ui, makeDefault, openAccessibilitySettings) }
+        item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,16 +133,55 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun DefaultLauncherSection(ui: UiState, makeDefault: () -> Unit, openAccessibilitySettings: () -> Unit) {
+private fun DefaultLauncherSection(
+    ui: UiState,
+    vm: LauncherViewModel,
+    makeDefault: () -> Unit,
+    openAccessibilitySettings: () -> Unit,
+) {
     val p = LocalPalette.current
     val status = when {
         ui.isDefaultHome -> "Calm Launcher is your default home screen."
-        ui.homeOverrideOn -> "The Home button opens Calm Launcher."
-        else -> "The Home button still opens the stock home screen."
+        ui.homeOverrideOn && ui.competingHomeButtons.isEmpty() -> "The Home button opens Calm Launcher."
+        ui.otherDefaultHome != null -> "${ui.otherDefaultHome.second} is still the default home app."
+        else -> "The Home button doesn't open Calm Launcher yet."
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Default launcher")
-        Txt(status, size = 14.sp, weight = FontWeight.SemiBold, color = if (ui.isDefaultHome || ui.homeOverrideOn) p.accent else p.text)
+        Txt(
+            status,
+            size = 14.sp,
+            weight = FontWeight.SemiBold,
+            color = if (ui.isDefaultHome || (ui.homeOverrideOn && ui.competingHomeButtons.isEmpty())) p.accent else p.text,
+        )
+        if (ui.competingHomeButtons.isNotEmpty()) {
+            Txt(
+                "${ui.competingHomeButtons.joinToString()} also catches the Home button and gets it first. " +
+                    "Turn its Home button option off (in its own settings, or under Accessibility).",
+                size = 13.sp,
+                color = p.text,
+                maxLines = 3,
+            )
+        }
+        ui.otherDefaultHome?.let { (pkg, name) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+                    .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Txt("Release $name as home app", size = 14.sp, weight = FontWeight.Medium)
+                    Txt(
+                        "Opens $name's app info: choose Clear defaults. Then press Home and pick Calm Launcher → Always.",
+                        size = 12.sp,
+                        color = p.muted,
+                        maxLines = 3,
+                    )
+                }
+                PillButton("Open $name info", onClick = { vm.openAppInfo(pkg) })
+            }
+        }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
                 .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),

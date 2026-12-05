@@ -6,20 +6,31 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Makes the Home button lead to Calm Launcher on TVs where the default launcher can't be changed.
- * Android shows the stock home screen; this notices that (window opened by a stock home package) and
- * immediately brings Calm Launcher to the front. It doesn't read any screen content.
+ * Makes the remote's Home button open Calm Launcher on TVs where the default launcher can't be changed
+ * (e.g. the NVIDIA Shield). It catches the Home key before the system handles it — the same approach
+ * other TV launchers use. As a fallback it also reacts when a stock home screen opens.
+ * Only the Home key is touched; every other key passes through, and no screen content is read.
  */
 class HomeOverrideService : AccessibilityService() {
     private var lastLaunch = 0L
 
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
+        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) launchCalm()
+        return true // swallow both down and up so the system home screen doesn't open
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg !in STOCK_HOMES) return
+        if (pkg in STOCK_HOMES) launchCalm()
+    }
+
+    private fun launchCalm() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastLaunch < 700) return
         lastLaunch = now

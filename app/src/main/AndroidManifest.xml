@@ -25,6 +25,10 @@
         <intent>
             <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <package android:name="com.google.android.youtube.tv" />
         <package android:name="io.gh.reisxd.tizentube.cobalt" />
         <package android:name="org.xbmc.kodi" />

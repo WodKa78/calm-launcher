@@ -69,6 +69,10 @@ data class UiState(
     /** The Home button takeover (accessibility service) is switched on. */
     val homeOverrideOn: Boolean = false,
     val defaultLauncherNote: String? = null,
+    /** The app Android currently opens for Home, when it isn't Calm Launcher (e.g. Projectivy). */
+    val otherDefaultHome: Pair<String, String>? = null,
+    /** Other launchers whose Home-button accessibility option is on and would catch the key first. */
+    val competingHomeButtons: List<String> = emptyList(),
     val update: UpdateState = UpdateState.Idle,
     val versionName: String = "",
     /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
@@ -151,11 +155,32 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshLauncherStatus() {
         val ctx = getApplication<Application>()
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val pm = ctx.packageManager
         val defaultPkg = runCatching {
-            ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         }.getOrNull()
+        // "android" means Android would ask which home app to use: there's no default yet.
+        val homeApps = runCatching { pm.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet() }
+            .getOrDefault(emptySet())
+        fun label(pkg: String) = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        val other = defaultPkg
+            ?.takeIf { it != ctx.packageName && it != "android" && it in homeApps }
+            ?.let { it to label(it) }
+        val enabledServices = android.provider.Settings.Secure.getString(
+            ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ).orEmpty()
+        val competing = enabledServices.split(':')
+            .mapNotNull { it.substringBefore('/').takeIf(String::isNotBlank) }
+            .filter { it != ctx.packageName && it in homeApps }
+            .distinct()
+            .map { label(it) }
         _ui.update {
-            it.copy(isDefaultHome = defaultPkg == ctx.packageName, homeOverrideOn = HomeOverrideService.isEnabled(ctx))
+            it.copy(
+                isDefaultHome = defaultPkg == ctx.packageName,
+                homeOverrideOn = HomeOverrideService.isEnabled(ctx),
+                otherDefaultHome = other,
+                competingHomeButtons = competing,
+            )
         }
     }
 
