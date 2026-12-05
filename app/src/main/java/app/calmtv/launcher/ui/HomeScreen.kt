@@ -52,9 +52,7 @@ import app.calmtv.launcher.data.Packages
 import app.calmtv.launcher.data.Program
 import app.calmtv.launcher.data.RowSpec
 import app.calmtv.launcher.data.UpdateState
-import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -311,10 +309,6 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
     val width = if (program.wide) d.cardW else d.cardH
     val height = if (program.wide) d.cardH else d.cardH * 1.5f
     var focused by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val softRequest = remember(program.imageUri) {
-        ImageRequest.Builder(context).data(program.imageUri).transformations(SoftenTransformation()).build()
-    }
     // Room between card and text so the focus ring never covers the title.
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FocusCard(
@@ -331,15 +325,10 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-            // Unfocused cards are softened and dimmed so the home screen stays calm; the focused one is crisp.
+            // Unfocused cards are slightly dimmed (not blurred, so text on thumbnails stays readable);
+            // the focused card shows at full brightness.
             if (!focused) {
-                AsyncImage(
-                    model = softRequest,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.isLight) 0.18f else 0.32f)))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.isLight) 0.12f else 0.22f)))
             }
             if (program.durationMs > 0 && program.positionMs > 0) {
                 val frac = (program.positionMs.toFloat() / program.durationMs).coerceIn(0f, 1f)
