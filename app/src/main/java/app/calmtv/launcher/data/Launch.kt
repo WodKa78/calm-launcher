@@ -26,7 +26,7 @@ class Starter(private val context: Context, private val apps: AppRepository) {
      */
     fun program(p: Program, openInTizenTube: Boolean): Boolean {
         val raw = p.intentUri
-        if (openInTizenTube && p.pkg == Packages.YOUTUBE && apps.isInstalled(Packages.TIZENTUBE)) {
+        if (openInTizenTube && p.pkg in Packages.YOUTUBE_SOURCES && apps.isInstalled(Packages.TIZENTUBE)) {
             val id = raw?.let { youtubeVideoId(it) }
             val tizen = if (id != null) {
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))
@@ -47,8 +47,15 @@ class Starter(private val context: Context, private val apps: AppRepository) {
         return app(p.pkg)
     }
 
-    /** Same card, but forced to the official YouTube app. */
-    fun programInYouTube(p: Program): Boolean = program(p, openInTizenTube = false)
+    /** Same card, opened in the official YouTube app (also for cards that came from SmartTube). */
+    fun programInYouTube(p: Program): Boolean {
+        val id = p.intentUri?.let { youtubeVideoId(it) }
+        if (id != null && apps.isInstalled(Packages.YOUTUBE)) {
+            val yt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id")).setPackage(Packages.YOUTUBE)
+            if (start(yt)) return true
+        }
+        return program(p, openInTizenTube = false)
+    }
 
     private fun start(intent: Intent): Boolean = try {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

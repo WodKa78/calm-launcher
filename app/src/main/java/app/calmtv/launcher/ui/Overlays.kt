@@ -55,6 +55,7 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
     val added = ui.settings.rows.map { it.key }.toSet()
     val playNextKey = RowSpec(RowSpec.Kind.PLAY_NEXT, "android", "play_next", "Play Next").key
     val youtubeChannels = ui.available.count { it.pkg == Packages.YOUTUBE }
+    val smartTubeChannels = ui.available.count { it.pkg in Packages.SMARTTUBE }
 
     Box(Modifier.fillMaxSize().background(Scrim), contentAlignment = Alignment.CenterEnd) {
         Column(
@@ -88,7 +89,16 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                     contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (youtubeChannels == 0 && ui.youtubeInstalled) {
+                    if (youtubeChannels == 0 && smartTubeChannels > 0) {
+                        item(key = "yt-via-smarttube") {
+                            Txt(
+                                "The YouTube app publishes no readable row on this device. SmartTube's rows below carry your YouTube recommendations and subscriptions, and open in your chosen player.",
+                                size = 12.sp,
+                                color = p.muted,
+                                maxLines = 4,
+                            )
+                        }
+                    } else if (youtubeChannels == 0 && ui.youtubeInstalled) {
                         item(key = "yt-missing") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Txt(
@@ -109,7 +119,7 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                         val app = ui.appsByPkg[ch.pkg]
                         PickRow(
                             title = ch.name,
-                            source = app?.label ?: ch.pkg,
+                            source = if (ch.pkg in Packages.SMARTTUBE) "YouTube via SmartTube" else app?.label ?: ch.pkg,
                             mark = { AppMark(app?.label ?: ch.name, app?.icon, 30.dp) },
                             isAdded = spec.key in added,
                             onClick = { vm.toggleChannelRow(ch) },
@@ -229,7 +239,7 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
     val actions = buildList<Pair<String, () -> Unit>> {
         if (program != null) {
             add("Open" to { vm.closeOverlay(); vm.openProgram(program) })
-            if (program.pkg == Packages.YOUTUBE) {
+            if (program.pkg in Packages.YOUTUBE_SOURCES) {
                 if (ui.tizenTubeInstalled) add("Open in TizenTube" to { vm.openProgramInTizenTube(program) })
                 add("Open in YouTube" to { vm.openProgramInYouTube(program) })
             }

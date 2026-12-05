@@ -171,7 +171,7 @@ class TvRowsRepository(private val context: Context) {
             youtubeVersion = versionOf(Packages.YOUTUBE),
             youtubeReceivers = publishReceivers(Packages.YOUTUBE),
             tizenTubeVersion = versionOf(Packages.TIZENTUBE),
-            stockLauncherEnabled = isEnabled("com.google.android.tvlauncher"),
+            stockLauncherEnabled = isEnabled("com.google.android.tvlauncher") ?: isEnabled("com.google.android.leanbacklauncher"),
         )
     }
 

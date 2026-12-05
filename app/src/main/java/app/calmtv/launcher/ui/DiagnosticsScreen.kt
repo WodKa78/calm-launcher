@@ -72,6 +72,8 @@ fun DiagnosticsScreen(ui: UiState, vm: LauncherViewModel, requestPermission: () 
             d.error != null -> "The TV database returned an error (see below)."
             d.youtubeVersion == null -> "The YouTube app is not installed."
             youtube.isEmpty() && d.channels.isEmpty() -> "No app has published any row that this launcher may read."
+            youtube.isEmpty() && d.channels.any { it.pkg in Packages.SMARTTUBE } ->
+                "The YouTube app publishes no readable row, but SmartTube's YouTube rows are readable. Add them with Add a row; they open in your chosen player."
             youtube.isEmpty() -> "Other apps' rows are visible, but YouTube has not published a readable row."
             youtube.all { it.programs == 0 } -> "YouTube's row exists but has no videos in it yet."
             else -> "YouTube's row is readable and has videos. If the home row is still empty, remove it and add it again."

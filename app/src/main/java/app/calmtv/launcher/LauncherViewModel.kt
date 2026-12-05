@@ -338,14 +338,17 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 RowContent(spec, programs, loaded = true)
             }
             _ui.update { it.copy(rows = contents) }
-            if (contents.any { it.spec.pkg == Packages.YOUTUBE && it.programs.isEmpty() }) nudgeYouTube()
+            if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
+                nudgeYouTube()
+                Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
+            }
         }
     }
 
     fun refreshAvailable() {
         viewModelScope.launch {
             val list = tv.channels()
-                .sortedWith(compareBy<ChannelInfo>({ it.pkg != Packages.YOUTUBE }, { it.pkg }, { it.name }))
+                .sortedWith(compareBy<ChannelInfo>({ it.pkg !in Packages.YOUTUBE_SOURCES }, { it.pkg }, { it.name }))
             _ui.update { it.copy(available = list, hasTvPermission = tv.hasPermission()) }
         }
     }
@@ -378,7 +381,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openProgram(p: Program) {
-        starter.program(p, prefs.settings.value.openInTizenTube)
+        val s = prefs.settings.value
+        when {
+            p.pkg in Packages.YOUTUBE_SOURCES && s.openInTizenTube -> starter.program(p, openInTizenTube = true)
+            p.pkg in Packages.SMARTTUBE && !s.openInTizenTube -> starter.programInYouTube(p)
+            else -> starter.program(p, openInTizenTube = false)
+        }
     }
 
     fun openProgramInYouTube(p: Program) {

@@ -13,6 +13,16 @@ object Packages {
     const val YOUTUBE = "com.google.android.youtube.tv"
     const val TIZENTUBE = "io.gh.reisxd.tizentube.cobalt"
     const val KODI = "org.xbmc.kodi"
+
+    /** SmartTube builds: they publish your YouTube recommendations and subscriptions as rows. */
+    val SMARTTUBE = setOf(
+        "com.liskovsoft.smarttubetv.beta",
+        "com.liskovsoft.smarttubetv",
+        "com.teamsmart.videomanager.tv",
+    )
+
+    /** Apps whose rows contain YouTube videos; their cards can open in TizenTube or YouTube. */
+    val YOUTUBE_SOURCES = SMARTTUBE + YOUTUBE
 }
 
 data class AppInfo(

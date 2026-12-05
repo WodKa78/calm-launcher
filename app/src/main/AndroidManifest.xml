@@ -28,6 +28,11 @@
         <package android:name="com.google.android.youtube.tv" />
         <package android:name="io.gh.reisxd.tizentube.cobalt" />
         <package android:name="org.xbmc.kodi" />
+        <package android:name="com.liskovsoft.smarttubetv.beta" />
+        <package android:name="com.liskovsoft.smarttubetv" />
+        <package android:name="com.teamsmart.videomanager.tv" />
+        <package android:name="com.google.android.tvlauncher" />
+        <package android:name="com.google.android.leanbacklauncher" />
         <provider android:authorities="android.media.tv" />
     </queries>
 
