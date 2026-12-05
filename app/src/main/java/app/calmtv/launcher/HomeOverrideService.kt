@@ -34,12 +34,24 @@ class HomeOverrideService : AccessibilityService() {
         }
     }
 
-    /** Every app that can be a home screen (stock launcher, Projectivy, …), except Calm Launcher itself. */
+    /**
+     * Real home-screen apps (stock launcher, Projectivy, …), except Calm Launcher itself.
+     * Left out: Android's Settings app and other system apps that only carry a hidden backup home screen
+     * (declared with a negative priority, used for a moment during startup), so opening them isn't mistaken
+     * for another launcher taking over.
+     */
     private fun refreshHomePackages() {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        homePackages = runCatching {
-            packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
-        }.getOrDefault(emptySet()) - packageName - "android" + STOCK_HOMES
+        val settingsApps = runCatching {
+            packageManager.queryIntentActivities(Intent(Settings.ACTION_SETTINGS), 0).map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        val launchers = runCatching {
+            packageManager.queryIntentActivities(home, 0)
+                .filter { it.priority >= 0 }
+                .map { it.activityInfo.packageName }
+                .toSet()
+        }.getOrDefault(emptySet())
+        homePackages = (launchers + STOCK_HOMES) - settingsApps - NEVER_HOME - packageName
         homePackagesAt = SystemClock.elapsedRealtime()
     }
 
@@ -75,6 +87,16 @@ class HomeOverrideService : AccessibilityService() {
     companion object {
         const val BOOT_PREFS = "calm_launcher_boot"
         const val KEY_RELAUNCH = "relaunch_after_update"
+
+        /** System apps that are never treated as another launcher. */
+        val NEVER_HOME = setOf(
+            "android",
+            "com.android.settings",
+            "com.android.tv.settings",
+            "com.android.provision",
+            "com.google.android.tungsten.setupwraith",
+            "com.google.android.apps.tv.launcherx.setup",
+        )
 
         val STOCK_HOMES = setOf(
             "com.google.android.tvlauncher",
