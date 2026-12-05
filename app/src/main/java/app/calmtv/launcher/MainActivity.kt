@@ -61,6 +61,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // We're in front: no need for the service to reopen us after an update anymore.
+        getSharedPreferences(HomeOverrideService.BOOT_PREFS, MODE_PRIVATE)
+            .edit().putBoolean(HomeOverrideService.KEY_RELAUNCH, false).apply()
         vm.onResume()
     }
 

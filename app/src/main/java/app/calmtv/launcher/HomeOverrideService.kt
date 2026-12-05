@@ -17,6 +17,31 @@ import android.view.accessibility.AccessibilityEvent
  */
 class HomeOverrideService : AccessibilityService() {
     private var lastLaunch = 0L
+    private var homePackages: Set<String> = emptySet()
+    private var homePackagesAt = 0L
+
+    /**
+     * Runs when Android (re)starts this service: after enabling it, after a reboot and after every update
+     * of Calm Launcher. Right after an update, bring Calm Launcher back instead of the other home app.
+     */
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        refreshHomePackages()
+        val prefs = getSharedPreferences(BOOT_PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_RELAUNCH, false)) {
+            prefs.edit().putBoolean(KEY_RELAUNCH, false).apply()
+            launchCalm()
+        }
+    }
+
+    /** Every app that can be a home screen (stock launcher, Projectivy, …), except Calm Launcher itself. */
+    private fun refreshHomePackages() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        homePackages = runCatching {
+            packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet()) - packageName - "android" + STOCK_HOMES
+        homePackagesAt = SystemClock.elapsedRealtime()
+    }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
@@ -27,7 +52,11 @@ class HomeOverrideService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg in STOCK_HOMES) launchCalm()
+        if (pkg == packageName) return
+        if (SystemClock.elapsedRealtime() - homePackagesAt > 10 * 60 * 1000L) refreshHomePackages()
+        // Another home screen came up by itself (after an update, a reboot, or its own Home handling):
+        // put Calm Launcher back in front.
+        if (pkg in homePackages) launchCalm()
     }
 
     private fun launchCalm() {
@@ -44,6 +73,9 @@ class HomeOverrideService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     companion object {
+        const val BOOT_PREFS = "calm_launcher_boot"
+        const val KEY_RELAUNCH = "relaunch_after_update"
+
         val STOCK_HOMES = setOf(
             "com.google.android.tvlauncher",
             "com.google.android.leanbacklauncher",

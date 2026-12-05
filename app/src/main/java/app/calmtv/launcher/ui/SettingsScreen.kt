@@ -209,7 +209,7 @@ private fun DefaultLauncherSection(
             Column(Modifier.weight(1f)) {
                 Txt("Home button opens Calm Launcher (Shield)", size = 14.sp, weight = FontWeight.Medium)
                 Txt(
-                    if (ui.homeOverrideOn) "On. Turn it off in Accessibility to get the stock home screen back."
+                    if (ui.homeOverrideOn) "On. Also brings Calm Launcher back if another home screen opens by itself (e.g. after an update)."
                     else "No computer needed: in Accessibility, open \"Calm Launcher · Home button\" and turn it on.",
                     size = 12.sp,
                     color = p.muted,
