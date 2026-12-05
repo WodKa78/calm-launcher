@@ -48,6 +48,16 @@ private fun base(theme: ThemeId): Palette = when (theme) {
         // Aqua Splash itself is too pale to see as a ring on white, so the light theme uses a deeper aqua.
         ring = Color(0xFF2E8285), isLight = true,
     )
+    ThemeId.DUSK -> Palette(
+        bg = Color(0xFF17161F), surface = Color(0xFF222030), surface2 = Color(0xFF2D2A3D),
+        text = Color(0xFFEEEAF5), muted = Color(0xFFA9A3BB), accent = Color(0xFFB8A6E8),
+        ring = Color(0xFFB8A6E8), isLight = false,
+    )
+    ThemeId.SAGE -> Palette(
+        bg = Color(0xFF141A17), surface = Color(0xFF1D2621), surface2 = Color(0xFF27332C),
+        text = Color(0xFFECF2EE), muted = Color(0xFFA2B3A9), accent = Color(0xFFA8CBB0),
+        ring = Color(0xFFA8CBB0), isLight = false,
+    )
     ThemeId.LAGOON -> Palette(
         bg = Color(0xFF0A2A2E), surface = Color(0xFF11393E), surface2 = Color(0xFF1A474D),
         text = Color(0xFFEFFAFA), muted = Color(0xFFA3C7C9), accent = AquaSplash,

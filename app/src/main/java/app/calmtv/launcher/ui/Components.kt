@@ -53,6 +53,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import android.view.SoundEffectConstants
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +75,11 @@ fun Modifier.tvClickable(
     enabled: Boolean = true,
     onFocusChange: (Boolean) -> Unit = {},
 ): Modifier = composed {
-    val click by rememberUpdatedState(onClick)
+    val view = LocalView.current
+    val click by rememberUpdatedState {
+        view.playSoundEffect(SoundEffectConstants.CLICK) // system click sound (if enabled in Android settings)
+        onClick()
+    }
     val long by rememberUpdatedState(onLongClick)
     val press = remember { BooleanArray(2) } // [0] = down seen here, [1] = long press fired
     this

@@ -11,6 +11,8 @@ enum class ThemeId(val label: String, val description: String) {
     OLED("Aqua OLED", "True black, Aqua Splash focus"),
     MIST("Aqua Mist", "Light, for daytime"),
     LAGOON("Lagoon", "Deep teal, white focus"),
+    DUSK("Dusk", "Soft lavender on dark plum-grey"),
+    SAGE("Sage", "Calm green on dark moss"),
 }
 
 enum class CardSize(val label: String) { SMALL("Small"), MEDIUM("Medium"), LARGE("Large") }

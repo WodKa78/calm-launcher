@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.app.role.RoleManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.SoundEffectConstants
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,6 +59,25 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putBoolean("asked_tv_permission", true).apply()
             requestTvPermission()
         }
+    }
+
+    /**
+     * Compose screens don't make Android's navigation sounds by themselves, so play them here whenever an
+     * arrow key was handled. View.playSoundEffect respects the system "Sound effects" setting.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(event)
+        if (handled && event.action == KeyEvent.ACTION_DOWN) {
+            val sound = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> SoundEffectConstants.NAVIGATION_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> SoundEffectConstants.NAVIGATION_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> SoundEffectConstants.NAVIGATION_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> SoundEffectConstants.NAVIGATION_RIGHT
+                else -> null
+            }
+            if (sound != null) window.decorView.playSoundEffect(sound)
+        }
+        return handled
     }
 
     override fun onResume() {

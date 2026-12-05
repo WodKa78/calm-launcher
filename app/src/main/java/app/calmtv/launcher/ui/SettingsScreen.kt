@@ -71,15 +71,17 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Theme")
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    ThemeId.entries.forEachIndexed { i, t ->
-                        ThemeCard(
-                            theme = t,
-                            selected = s.theme == t,
-                            onClick = { vm.setTheme(t) },
-                            modifier = Modifier.weight(1f),
-                            focusRequester = if (i == 0) first else null,
-                        )
+                ThemeId.entries.chunked(3).forEachIndexed { rowIndex, rowThemes ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        rowThemes.forEachIndexed { i, t ->
+                            ThemeCard(
+                                theme = t,
+                                selected = s.theme == t,
+                                onClick = { vm.setTheme(t) },
+                                modifier = Modifier.weight(1f),
+                                focusRequester = if (rowIndex == 0 && i == 0) first else null,
+                            )
+                        }
                     }
                 }
             }
@@ -281,7 +283,7 @@ private fun ThemeCard(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FocusCard(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(96.dp),
+            modifier = Modifier.fillMaxWidth().height(84.dp),
             shape = RoundedCornerShape(12.dp),
             background = t.bg,
             focusRequester = focusRequester,
