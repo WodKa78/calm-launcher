@@ -79,15 +79,18 @@ data class Dims(
     val cardW: Dp,
     val cardH: Dp,
     val favW: Dp,
+    /** Columns in the All apps grid. */
+    val appColumns: Int,
 )
 
 fun dims(size: CardSize): Dims = when (size) {
-    CardSize.COMFORTABLE -> Dims(bigW = 256.dp, bigH = 144.dp, tileW = 152.dp, tileH = 64.dp, cardW = 168.dp, cardH = 95.dp, favW = 200.dp)
-    CardSize.COMPACT -> Dims(bigW = 208.dp, bigH = 117.dp, tileW = 140.dp, tileH = 50.dp, cardW = 136.dp, cardH = 77.dp, favW = 164.dp)
+    CardSize.SMALL -> Dims(bigW = 176.dp, bigH = 99.dp, tileW = 120.dp, tileH = 44.dp, cardW = 112.dp, cardH = 63.dp, favW = 128.dp, appColumns = 8)
+    CardSize.MEDIUM -> Dims(bigW = 208.dp, bigH = 117.dp, tileW = 136.dp, tileH = 52.dp, cardW = 140.dp, cardH = 79.dp, favW = 160.dp, appColumns = 7)
+    CardSize.LARGE -> Dims(bigW = 256.dp, bigH = 144.dp, tileW = 152.dp, tileH = 64.dp, cardW = 172.dp, cardH = 97.dp, favW = 200.dp, appColumns = 6)
 }
 
 val LocalPalette = staticCompositionLocalOf { palette(ThemeId.NIGHT, 0) }
-val LocalDims = staticCompositionLocalOf { dims(CardSize.COMFORTABLE) }
+val LocalDims = staticCompositionLocalOf { dims(CardSize.MEDIUM) }
 val LocalAnimations = staticCompositionLocalOf { true }
 
 /** False for everything behind an open panel, so the D-pad can't wander out of the panel. */

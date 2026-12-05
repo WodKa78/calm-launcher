@@ -13,7 +13,7 @@ enum class ThemeId(val label: String, val description: String) {
     LAGOON("Lagoon", "Deep teal, white focus"),
 }
 
-enum class CardSize(val label: String) { COMPACT("Compact"), COMFORTABLE("Comfortable") }
+enum class CardSize(val label: String) { SMALL("Small"), MEDIUM("Medium"), LARGE("Large") }
 
 /**
  * A row the user added to the home screen.
@@ -36,7 +36,7 @@ data class Settings(
     /** 0 = the theme's own accent, otherwise an index into [app.calmtv.launcher.ui.AccentChoices]. */
     val accent: Int = 0,
     val clock24: Boolean = true,
-    val cardSize: CardSize = CardSize.COMFORTABLE,
+    val cardSize: CardSize = CardSize.MEDIUM,
     val animations: Boolean = true,
     val openInTizenTube: Boolean = true,
     val favourites: List<String> = emptyList(),

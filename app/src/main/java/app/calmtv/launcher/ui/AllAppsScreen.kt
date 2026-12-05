@@ -86,7 +86,7 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
             color = p.muted,
         )
         LazyVerticalGrid(
-            columns = GridCells.Fixed(6),
+            columns = GridCells.Fixed(LocalDims.current.appColumns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 10.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
