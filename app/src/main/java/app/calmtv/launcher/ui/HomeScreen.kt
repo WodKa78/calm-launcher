@@ -1,6 +1,8 @@
 package app.calmtv.launcher.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -175,8 +177,8 @@ private fun Favourites(
             Modifier.padding(horizontal = SideMargin),
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = SideMargin, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = SideMargin, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(favs, key = { it.pkg }) { app ->
                 val moving = isMoving(app.pkg)
@@ -284,8 +286,8 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
             }
         } else {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = SideMargin, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = SideMargin, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(row.programs) { program ->
                     ProgramCard(
@@ -299,12 +301,14 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -> Unit) {
     val d = LocalDims.current
     val p = LocalPalette.current
     val width = if (program.wide) d.cardW else d.cardH
     val height = if (program.wide) d.cardH else d.cardH * 1.5f
+    var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         FocusCard(
             onClick = onClick,
@@ -312,6 +316,7 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
             modifier = Modifier.size(width, height),
             shape = RoundedCornerShape(10.dp),
             background = p.surface2,
+            onFocusChange = { focused = it },
         ) { _ ->
             AsyncImage(
                 model = program.imageUri,
@@ -325,7 +330,13 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac).height(3.dp).background(p.accent))
             }
         }
-        Txt(program.title, size = 12.sp, weight = FontWeight.Medium)
+        // The focused card's title scrolls so the whole subject can be read.
+        Txt(
+            program.title,
+            Modifier.fillMaxWidth().then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
+            size = 12.sp,
+            weight = FontWeight.Medium,
+        )
         program.subtitle?.let { Txt(it, size = 11.sp, color = p.muted) }
     }
 }

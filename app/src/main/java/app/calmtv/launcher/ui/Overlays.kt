@@ -86,7 +86,7 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (youtubeChannels == 0 && smartTubeChannels > 0) {

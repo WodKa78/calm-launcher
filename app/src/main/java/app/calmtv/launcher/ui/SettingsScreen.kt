@@ -71,7 +71,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Theme")
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     ThemeId.entries.forEachIndexed { i, t ->
                         ThemeCard(
                             theme = t,
@@ -88,7 +88,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Accent")
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     AccentChoices.forEachIndexed { i, (name, color) ->
                         val swatch = color ?: palette(s.theme, 0).accent
                         FocusCard(
@@ -165,7 +165,7 @@ private fun DefaultLauncherSection(
         }
         ui.otherDefaultHome?.let { (pkg, name) ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+                Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
                     .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -183,7 +183,7 @@ private fun DefaultLauncherSection(
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+            Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
                 .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -201,7 +201,7 @@ private fun DefaultLauncherSection(
             else PillButton("Make default", onClick = makeDefault, selected = true)
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)
+            Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
                 .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -240,8 +240,7 @@ private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(p.surface)
+                .background(p.surface, RoundedCornerShape(12.dp))
                 .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -250,12 +249,21 @@ private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
                 Txt("Calm Launcher ${ui.versionName}", size = 14.sp, weight = FontWeight.Medium)
                 Txt(status, size = 12.sp, color = p.muted, maxLines = 3)
             }
-            when (u) {
-                is UpdateState.Available -> PillButton("Install ${u.info.versionName}", onClick = { vm.installUpdate() }, selected = true)
-                is UpdateState.NeedsPermission -> PillButton("Open setting", onClick = { vm.installUpdate() }, selected = true)
-                is UpdateState.Downloading, UpdateState.Installing, UpdateState.Checking -> Unit
-                else -> PillButton("Check for updates", onClick = { vm.checkForUpdate() })
+            // Always the same button (only its label changes), so focus stays here while it works.
+            val (label, action) = when (u) {
+                is UpdateState.Available -> "Install ${u.info.versionName}" to { vm.installUpdate() }
+                is UpdateState.NeedsPermission -> "Open setting" to { vm.installUpdate() }
+                UpdateState.Checking -> "Checking…" to {}
+                is UpdateState.Downloading -> "${u.percent}%" to {}
+                UpdateState.Installing -> "Installing…" to {}
+                else -> "Check for updates" to { vm.checkForUpdate() }
             }
+            PillButton(
+                label,
+                onClick = action,
+                selected = u is UpdateState.Available || u is UpdateState.NeedsPermission,
+                modifier = Modifier.widthIn(min = 150.dp),
+            )
         }
     }
 }
@@ -318,8 +326,7 @@ private fun SettingRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.surface)
+            .background(p.surface, RoundedCornerShape(12.dp))
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

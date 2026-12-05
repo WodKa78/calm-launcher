@@ -30,7 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -130,6 +134,10 @@ fun Modifier.moveKeys(active: Boolean, onMove: (Int, Int) -> Unit, onDone: () ->
         handled
     }
 
+/** Focus ring: thickness and the gap between ring and card. */
+val RingWidth = 4.dp
+val RingGap = 3.dp
+
 /** A focusable surface that grows and gets a ring when focused. */
 @Composable
 fun FocusCard(
@@ -141,22 +149,45 @@ fun FocusCard(
     focusedBackground: Color? = null,
     focusRequester: FocusRequester? = null,
     focusScale: Float = 1.06f,
+    onFocusChange: (Boolean) -> Unit = {},
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val p = LocalPalette.current
     val animate = LocalAnimations.current
     var focused by remember { mutableStateOf(false) }
+    val ringColor = p.ring
+    val bgColor = p.bg
     val target = if (focused && animate) focusScale else 1f
     val scale by animateFloatAsState(target, animationSpec = tween(if (animate) 140 else 0), label = "focusScale")
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .drawWithContent {
+                drawContent()
+                if (focused) {
+                    // Ring outside the card with a gap in the page colour, so it shows on any card colour.
+                    val ring = RingWidth.toPx()
+                    val gap = RingGap.toPx()
+                    val gapOutline = shape.createOutline(
+                        Size(size.width + gap * 2, size.height + gap * 2), layoutDirection, this,
+                    )
+                    translate(-gap / 2, -gap / 2) {
+                        drawOutline(gapOutline, color = bgColor, style = Stroke(gap))
+                    }
+                    val inset = gap + ring / 2
+                    val ringOutline = shape.createOutline(
+                        Size(size.width + inset * 2, size.height + inset * 2), layoutDirection, this,
+                    )
+                    translate(-inset, -inset) {
+                        drawOutline(ringOutline, color = ringColor, style = Stroke(ring))
+                    }
+                }
+            }
             .then(if (focused) Modifier.shadow(if (p.isLight) 8.dp else 14.dp, shape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .tvClickable(onClick, onLongClick, enabled = LocalFocusEnabled.current) { focused = it }
+            .tvClickable(onClick, onLongClick, enabled = LocalFocusEnabled.current) { focused = it; onFocusChange(it) }
             .clip(shape)
-            .background(if (focused && focusedBackground != null) focusedBackground else background, shape)
-            .then(if (focused) Modifier.border(2.5.dp, p.ring, shape) else Modifier),
+            .background(if (focused && focusedBackground != null) focusedBackground else background, shape),
     ) {
         content(focused)
     }
@@ -245,8 +276,8 @@ fun PillButton(
 fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(p.bg).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        Modifier.background(p.bg, RoundedCornerShape(10.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         options.forEachIndexed { i, label ->
             val sel = i == selectedIndex

@@ -88,9 +88,9 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(LocalDims.current.appColumns),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 10.dp, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 16.dp, bottom = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
                 val hidden = app.pkg in ui.settings.hidden
