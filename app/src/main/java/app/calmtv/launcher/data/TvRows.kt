@@ -61,17 +61,45 @@ data class Program(
     val intentUri: String?,
     val durationMs: Long,
     val positionMs: Long,
-    /** The app's short description; for YouTube rows "Channel • 1.2M views • 3 days ago". */
+    /** The app's short description; for SmartTube's YouTube rows "Channel • 3 days ago • 1.2M views". */
     val description: String? = null,
 ) {
+    /**
+     * The parts of the description. SmartTube writes "[badge •] Channel • 3 days ago • 1.2M views", joined
+     * with "•" and wrapped in invisible text-direction marks, which are removed here.
+     */
     private val parts: List<String>
-        get() = description.orEmpty().split(Regex("\\s*[•·|]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
+        get() = description.orEmpty()
+            .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
+            .split('•', '·')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .dropWhile { it.uppercase() in BADGES } // quality badges like "4K" come first
 
-    /** When the video was posted ("3 days ago"), taken from the last part of the description. */
-    val postedAgo: String? get() = parts.takeIf { it.size >= 2 }?.last()
+    /** When the video was posted ("3 days ago"): the part after the channel name. */
+    val postedAgo: String?
+        get() {
+            val p = parts
+            if (p.size < 2) return null
+            val candidate = p[1]
+            // With only two parts the second may be the view count instead of a date.
+            return if (p.size == 2 && looksLikeViews(candidate)) null else candidate
+        }
 
     /** Channel name: the first part of the description, else the author column. */
     val channel: String? get() = parts.firstOrNull()?.takeIf { parts.size >= 2 } ?: subtitle
+
+    private fun looksLikeViews(text: String): Boolean {
+        val t = text.lowercase()
+        return VIEW_WORDS.any { it in t }
+    }
+
+    private companion object {
+        /** "views" in common languages, to tell a view count apart from a posting date. */
+        val BADGES = setOf("4K", "8K", "HD", "HDR", "CC", "NEW", "VR180", "360°", "360", "LIVE")
+
+        val VIEW_WORDS = listOf("view", "weergave", "aufruf", "vue", "visualizz", "visualiza", "visualizaç", "просмотр", "wyświetle", "görüntüle", "visning", "katselu")
+    }
 }
 
 /**
