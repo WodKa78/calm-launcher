@@ -28,6 +28,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,7 @@ import java.util.Locale
 fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     val p = LocalPalette.current
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // One focus handle per tile, so focus can follow a tile while it is being moved.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
@@ -89,7 +93,13 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = "top") { TopBar(ui, vm) }
-        item(key = "favourites") { Favourites(ui, vm, favs, requesters) }
+        item(key = "favourites") {
+            // Entering the favourites row (e.g. pressing Up from a row below) scrolls to the very top,
+            // so the clock, the buttons and the whole favourites row are on screen in one move.
+            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
+                Favourites(ui, vm, favs, requesters)
+            }
+        }
         items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) }
         item(key = "add") {
             Box(Modifier.padding(start = SideMargin, top = 4.dp)) {

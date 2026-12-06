@@ -33,8 +33,8 @@ import app.calmtv.launcher.data.CardSize
 @OptIn(ExperimentalFoundationApi::class)
 private val CalmScrolling = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val tolerance = containerSize * 0.03f // the focus zoom and ring may stick out a little
-        val room = containerSize * 0.08f
+        val tolerance = containerSize * 0.01f // only the focus zoom may stick out a little
+        val room = containerSize * 0.10f
         val end = offset + size
         return when {
             offset >= -tolerance && end <= containerSize + tolerance -> 0f
