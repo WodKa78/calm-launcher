@@ -43,16 +43,16 @@ jobs:
           name: calm-launcher-apk
           path: CalmLauncher.apk
 
+      - name: Release notes
+        id: notes
+        run: python3 .github/scripts/release_notes.py "0.1.${{ github.run_number }}"
+
       - name: Publish as a GitHub Release
         if: env.SIGNING_KEYSTORE_FILE != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
-          name: Calm Launcher 0.1.${{ github.run_number }}
-          body: |
-            Android TV launcher for the NVIDIA Shield.
-            Already installed? Use Themes → Updates → Install in the launcher.
-            First install:
-            `adb install -r CalmLauncher.apk`
-            See the README for making it the home screen.
+          name: ${{ steps.notes.outputs.title }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
           files: CalmLauncher.apk
