@@ -1,6 +1,9 @@
 package app.calmtv.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +24,28 @@ import app.calmtv.launcher.Overlay
 import app.calmtv.launcher.Screen
 import app.calmtv.launcher.data.CardSize
 
+/**
+ * How lists scroll to the focused card. Android TV's default moves the list on every focus change to keep
+ * the focused card at a fixed spot; together with the card growing on focus that made the screen twitch.
+ * Here the list only scrolls when the focused card isn't already on screen, and then just enough to show it
+ * with some room around it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private val CalmScrolling = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val tolerance = containerSize * 0.03f // the focus zoom and ring may stick out a little
+        val room = containerSize * 0.08f
+        val end = offset + size
+        return when {
+            offset >= -tolerance && end <= containerSize + tolerance -> 0f
+            size >= containerSize -> offset
+            offset < 0f -> offset - room
+            else -> end - containerSize + room
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LauncherApp(
     vm: LauncherViewModel,
@@ -32,6 +57,7 @@ fun LauncherApp(
     val pal = palette(ui.settings.theme, ui.settings.accent)
 
     CompositionLocalProvider(
+        LocalBringIntoViewSpec provides CalmScrolling,
         LocalPalette provides pal,
         // The size setting only changes the favourites row; everything else stays at Medium.
         LocalDims provides dims(CardSize.MEDIUM).copy(favW = dims(ui.settings.cardSize).favW),
