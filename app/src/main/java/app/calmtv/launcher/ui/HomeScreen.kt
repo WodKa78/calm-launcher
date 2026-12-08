@@ -345,6 +345,18 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
             if (!focused) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.isLight) 0.12f else 0.22f)))
             }
+            // Runtime in the corner, like YouTube ("12:34", "1:02:45").
+            formatRuntime(program.durationMs)?.let { runtime ->
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 6.dp, bottom = 8.dp)
+                        .background(Color(0xD9000000), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Txt(runtime, size = 11.sp, weight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
             if (program.durationMs > 0 && program.positionMs > 0) {
                 val frac = (program.positionMs.toFloat() / program.durationMs).coerceIn(0f, 1f)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x40FFFFFF)))
@@ -370,4 +382,14 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
             )
         }
     }
+}
+
+/** "12:34" or "1:02:45"; null when the app gave no length. */
+private fun formatRuntime(ms: Long): String? {
+    if (ms < 1000) return null
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }

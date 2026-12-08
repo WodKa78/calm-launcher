@@ -2,6 +2,10 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.26 · Runtime on video cards
+
+- Every video card shows its runtime in the bottom-right corner ("12:34", "1:02:45"), also in Watch later
+
 ## 0.1.25 · Release notes on GitHub
 
 - No changes to the app itself
