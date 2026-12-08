@@ -6,7 +6,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.role.RoleManager
 import android.os.Build
+import android.app.AlertDialog
 import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import android.widget.FrameLayout
+import app.calmtv.launcher.ui.TextKind
 import android.view.KeyEvent
 import android.view.SoundEffectConstants
 import android.provider.Settings
@@ -38,6 +43,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LauncherApp(
                 vm,
+                promptText = ::promptText,
                 requestPermission = ::requestTvPermission,
                 makeDefault = ::makeDefaultLauncher,
                 openAccessibilitySettings = ::openAccessibilitySettings,
@@ -118,6 +124,32 @@ class MainActivity : ComponentActivity() {
     private fun openAccessibilitySettings() {
         runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
+    /** Android's own text dialog: works with the TV's on-screen keyboard and voice input. */
+    private fun promptText(title: String, current: String, kind: TextKind, onDone: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(current)
+            setSelection(text.length)
+            isSingleLine = true
+            inputType = when (kind) {
+                TextKind.NUMBER -> InputType.TYPE_CLASS_NUMBER
+                TextKind.PASSWORD -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                TextKind.TEXT -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            }
+        }
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val box = FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("Save") { _, _ -> onDone(input.text.toString()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+        input.requestFocus()
     }
 
     private fun requestTvPermission() {

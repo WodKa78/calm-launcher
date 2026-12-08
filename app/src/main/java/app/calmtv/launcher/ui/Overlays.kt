@@ -136,6 +136,16 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                             focusRequester = null,
                         )
                     }
+                    item(key = "kodi") {
+                        PickRow(
+                            title = "Continue watching",
+                            source = "Kodi · movies and episodes you started",
+                            mark = { AppMark("Kodi", ui.appsByPkg[Packages.KODI]?.icon, 30.dp) },
+                            isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.KODI },
+                            onClick = { vm.toggleKodiRow() },
+                            focusRequester = null,
+                        )
+                    }
                     item(key = "play-next") {
                         PickRow(
                             title = "Play Next",
@@ -246,7 +256,9 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
     val program = overlay.program
     val i = ui.settings.rows.indexOfFirst { it.key == overlay.rowKey }
     val actions = buildList<Pair<String, () -> Unit>> {
-        if (program != null) {
+        if (program != null && program.kodiRef != null) {
+            add("Resume in Kodi" to { vm.closeOverlay(); vm.openProgram(program) })
+        } else if (program != null) {
             add("Open" to { vm.closeOverlay(); vm.openProgram(program) })
             if (spec?.kind == RowSpec.Kind.WATCH_LATER || vm.isSavedForLater(program)) {
                 add("Remove from Watch later" to { vm.removeFromLater(program) })
@@ -256,6 +268,7 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
             if (program.pkg in Packages.YOUTUBE_SOURCES) {
                 if (ui.tizenTubeInstalled) add("Open in TizenTube" to { vm.openProgramInTizenTube(program) })
                 add("Open in YouTube" to { vm.openProgramInYouTube(program) })
+                program.channel?.let { ch -> add("Don't show $ch" to { vm.hideChannel(ch) }) }
             }
         }
         if (i > 0) add("Move row up" to { vm.moveRow(overlay.rowKey, -1) })

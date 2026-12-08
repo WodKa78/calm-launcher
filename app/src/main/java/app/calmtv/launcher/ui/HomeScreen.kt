@@ -268,6 +268,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
     val source = when {
         row.spec.kind == RowSpec.Kind.PLAY_NEXT -> null
         row.spec.kind == RowSpec.Kind.WATCH_LATER -> null
+        row.spec.kind == RowSpec.Kind.KODI -> "Kodi"
         row.spec.pkg in Packages.SMARTTUBE -> "YouTube via SmartTube"
         else -> ui.appsByPkg[row.spec.pkg]?.label
     }
@@ -289,6 +290,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
                 Txt(
                     when {
                         row.spec.kind == RowSpec.Kind.WATCH_LATER -> "Nothing saved yet. Hold OK on a video and choose Watch later."
+                        row.spec.kind == RowSpec.Kind.KODI -> "Nothing in progress, or Kodi can't be reached. See Themes → Kodi."
                         isYouTube -> "Waiting for this row's videos."
                         else -> "This row is empty right now."
                     },

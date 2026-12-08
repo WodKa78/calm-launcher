@@ -42,6 +42,7 @@
     </queries>
 
     <application
+        android:name=".CalmApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/ic_launcher"

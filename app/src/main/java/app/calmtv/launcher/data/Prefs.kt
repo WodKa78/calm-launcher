@@ -28,10 +28,11 @@ data class RowSpec(
     val channelKey: String,
     val title: String,
 ) {
-    enum class Kind { CHANNEL, PLAY_NEXT, WATCH_LATER }
+    enum class Kind { CHANNEL, PLAY_NEXT, WATCH_LATER, KODI }
 
     companion object {
         val WATCH_LATER = RowSpec(Kind.WATCH_LATER, "calm", "watch_later", "Watch later")
+        val KODI = RowSpec(Kind.KODI, "org.xbmc.kodi", "continue", "Continue watching")
     }
 
     val key: String get() = "${kind.name}|$pkg|$channelKey"
@@ -65,7 +66,26 @@ data class Settings(
     val favouritesInitialised: Boolean = false,
     /** Watch later list, newest first. */
     val watchLater: List<SavedVideo> = emptyList(),
+    /** Leave YouTube Shorts out of YouTube rows. */
+    val hideShorts: Boolean = true,
+    /** Leave videos opened from Calm Launcher out of YouTube rows. */
+    val hideWatched: Boolean = true,
+    /** Videos opened from Calm Launcher (video keys, newest first, at most 500). */
+    val watched: List<String> = emptyList(),
+    /** Channels whose videos are left out of YouTube rows. */
+    val hiddenChannels: Set<String> = emptySet(),
+    /** Switch between [theme] by day and [nightTheme] in the evening. */
+    val autoTheme: Boolean = false,
+    val nightTheme: ThemeId = ThemeId.DUSK,
+    /** Hour (0–23) the evening theme starts; the day theme returns at 07:00. */
+    val nightStartHour: Int = 19,
+    val kodiHost: String = "127.0.0.1",
+    val kodiPort: Int = 8080,
+    val kodiUser: String = "kodi",
+    val kodiPassword: String = "",
 )
+
+fun Settings.kodiConfig() = KodiConfig(kodiHost, kodiPort, kodiUser, kodiPassword)
 
 /** Settings in one small JSON blob in SharedPreferences. No database, no extra libraries. */
 class PrefsStore(context: Context) {
@@ -97,6 +117,17 @@ class PrefsStore(context: Context) {
         put("appOrder", JSONArray(s.appOrder))
         put("hidden", JSONArray(s.hidden.toList()))
         put("favouritesInitialised", s.favouritesInitialised)
+        put("hideShorts", s.hideShorts)
+        put("hideWatched", s.hideWatched)
+        put("watched", JSONArray(s.watched))
+        put("hiddenChannels", JSONArray(s.hiddenChannels.toList()))
+        put("autoTheme", s.autoTheme)
+        put("nightTheme", s.nightTheme.name)
+        put("nightStartHour", s.nightStartHour)
+        put("kodiHost", s.kodiHost)
+        put("kodiPort", s.kodiPort)
+        put("kodiUser", s.kodiUser)
+        put("kodiPassword", s.kodiPassword)
         put("watchLater", JSONArray().apply {
             s.watchLater.forEach { v ->
                 put(JSONObject().apply {
@@ -131,6 +162,17 @@ class PrefsStore(context: Context) {
             appOrder = o.optJSONArray("appOrder").strings(),
             hidden = o.optJSONArray("hidden").strings().toSet(),
             favouritesInitialised = o.optBoolean("favouritesInitialised", false),
+            hideShorts = o.optBoolean("hideShorts", d.hideShorts),
+            hideWatched = o.optBoolean("hideWatched", d.hideWatched),
+            watched = o.optJSONArray("watched").strings(),
+            hiddenChannels = o.optJSONArray("hiddenChannels").strings().toSet(),
+            autoTheme = o.optBoolean("autoTheme", d.autoTheme),
+            nightTheme = enumOr(o.optString("nightTheme"), d.nightTheme),
+            nightStartHour = o.optInt("nightStartHour", d.nightStartHour),
+            kodiHost = o.optString("kodiHost", d.kodiHost).ifBlank { d.kodiHost },
+            kodiPort = o.optInt("kodiPort", d.kodiPort),
+            kodiUser = o.optString("kodiUser", d.kodiUser),
+            kodiPassword = o.optString("kodiPassword", d.kodiPassword),
             watchLater = o.optJSONArray("watchLater")?.let { arr ->
                 (0 until arr.length()).mapNotNull { i ->
                     val v = arr.optJSONObject(i) ?: return@mapNotNull null

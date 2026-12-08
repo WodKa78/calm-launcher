@@ -99,6 +99,18 @@ With *Open YouTube videos in → TizenTube* (Themes screen, or the Add a row pan
 open in TizenTube Cobalt (`io.gh.reisxd.tizentube.cobalt`) as a normal `youtube.com/watch?v=…` link.
 If TizenTube isn't installed, or a card has no video id, the official YouTube app is used.
 
+## Kodi · Continue watching
+
+Shows the movies and episodes you started in Kodi, and resumes them with OK.
+
+1. In Kodi: **Settings → Services → Control** → turn on **Allow remote control via HTTP**, and set a
+   user name and password (Kodi asks for one). Port 8080 is the default.
+2. In Calm Launcher: **Themes → Kodi** → enter the same user name and password → **Test connection**
+   → **Add row to home screen**.
+
+The launcher remembers the last list, so the row still shows when Kodi isn't running; opening an item
+starts Kodi and resumes playback. The password is stored on the Shield only.
+
 ## Remote controls
 
 | Where | OK | Hold OK (or Menu) | Back |

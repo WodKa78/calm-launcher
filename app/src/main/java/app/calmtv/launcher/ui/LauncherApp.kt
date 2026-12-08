@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import java.time.LocalTime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
@@ -49,12 +52,22 @@ private val CalmScrolling = object : BringIntoViewSpec {
 @Composable
 fun LauncherApp(
     vm: LauncherViewModel,
+    promptText: TextPrompt,
     requestPermission: () -> Unit,
     makeDefault: () -> Unit,
     openAccessibilitySettings: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val pal = palette(ui.settings.theme, ui.settings.accent)
+    // Day & night: the evening theme from the chosen hour until 07:00.
+    val hour by produceState(LocalTime.now().hour) {
+        while (true) {
+            value = LocalTime.now().hour
+            delay(60_000)
+        }
+    }
+    val s = ui.settings
+    val night = s.autoTheme && (hour >= s.nightStartHour || hour < 7)
+    val pal = palette(if (night) s.nightTheme else s.theme, s.accent)
 
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides CalmScrolling,
@@ -77,7 +90,7 @@ fun LauncherApp(
                 when (ui.screen) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
-                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings)
+                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText)
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }

@@ -65,7 +65,13 @@ data class Program(
     val positionMs: Long,
     /** The app's short description; for SmartTube's YouTube rows "Channel • 3 days ago • 1.2M views". */
     val description: String? = null,
+    /** Kodi item to resume ("movieid:12" / "episodeid:34"); only for the Kodi row. */
+    val kodiRef: String? = null,
 ) {
+    /** YouTube Shorts: a minute or less, or tagged #shorts. */
+    val isShort: Boolean
+        get() = (durationMs in 1..61_000) || title.contains("#shorts", ignoreCase = true)
+
     /**
      * The parts of the description. SmartTube writes "[badge •] Channel • 3 days ago • 1.2M views", joined
      * with "•" and wrapped in invisible text-direction marks, which are removed here.

@@ -17,10 +17,13 @@ import app.calmtv.launcher.data.Program
 import app.calmtv.launcher.data.RowSpec
 import app.calmtv.launcher.data.SavedVideo
 import app.calmtv.launcher.data.Settings
+import app.calmtv.launcher.data.kodiConfig
 import app.calmtv.launcher.data.Starter
 import app.calmtv.launcher.data.ThemeId
 import app.calmtv.launcher.data.TvRowsRepository
 import app.calmtv.launcher.data.InstallEvents
+import app.calmtv.launcher.data.KodiAuth
+import app.calmtv.launcher.data.KodiClient
 import app.calmtv.launcher.data.UpdateInfo
 import app.calmtv.launcher.data.UpdateState
 import app.calmtv.launcher.data.Updater
@@ -74,6 +77,8 @@ data class UiState(
     val otherDefaultHome: Pair<String, String>? = null,
     /** Other launchers whose Home-button accessibility option is on and would catch the key first. */
     val competingHomeButtons: List<String> = emptyList(),
+    /** Result of "Test connection" for Kodi: null = not tested, "" = works, else the problem. */
+    val kodiStatus: String? = null,
     val update: UpdateState = UpdateState.Idle,
     val versionName: String = "",
     /** Wall-clock time of the last request to YouTube to publish its rows (0 = never). */
@@ -102,6 +107,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val tv = TvRowsRepository(app)
     private val starter = Starter(app, appsRepo)
     private val updater = Updater(app)
+    private val kodi = KodiClient(app)
     private var updateJob: Job? = null
 
     private val _ui = MutableStateFlow(UiState(settings = prefs.settings.value))
@@ -112,11 +118,17 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            prefs.settings.collect { s -> _ui.update { it.copy(settings = s) } }
+            prefs.settings.collect { s ->
+                KodiAuth.config = s.kodiConfig()
+                _ui.update { it.copy(settings = s) }
+            }
         }
         // Reload row contents whenever the list of added rows changes.
         viewModelScope.launch {
-            prefs.settings.map { it.rows to it.watchLater }.distinctUntilChanged().collect { refreshRows() }
+            prefs.settings
+                .map { listOf(it.rows, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
+                .distinctUntilChanged()
+                .collect { refreshRows() }
         }
         // Reload when any app updates its rows (debounced).
         viewModelScope.launch {
@@ -396,14 +408,31 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                             ?: channels.firstOrNull { it.pkg == spec.pkg && it.name == spec.title }
                         if (ch == null) emptyList() else tv.programs(ch)
                     }
+                    RowSpec.Kind.KODI -> kodi.continueWatching(prefs.settings.value.kodiConfig())
                 }
-                RowContent(spec, programs, loaded = true)
+                val shown = if (spec.kind == RowSpec.Kind.CHANNEL && spec.pkg in Packages.YOUTUBE_SOURCES) {
+                    filterYouTube(programs)
+                } else {
+                    programs
+                }
+                RowContent(spec, shown, loaded = true)
             }
             _ui.update { it.copy(rows = contents) }
             if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
                 nudgeYouTube()
                 Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
             }
+        }
+    }
+
+    /** Hide Shorts, already-watched videos and hidden channels, as set under Themes → Rows. */
+    private fun filterYouTube(programs: List<Program>): List<Program> {
+        val s = prefs.settings.value
+        val watched = s.watched.toSet()
+        return programs.filter { p ->
+            !(s.hideShorts && p.isShort) &&
+                !(s.hideWatched && videoKey(p) in watched) &&
+                (p.channel == null || p.channel !in s.hiddenChannels)
         }
     }
 
@@ -475,6 +504,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openProgram(p: Program) {
         val s = prefs.settings.value
+        if (p.kodiRef != null) {
+            openInKodi(p.kodiRef)
+            return
+        }
+        markWatched(p)
         when {
             p.pkg in Packages.YOUTUBE_SOURCES && s.openInTizenTube -> starter.program(p, openInTizenTube = true)
             p.pkg in Packages.SMARTTUBE && !s.openInTizenTube -> starter.programInYouTube(p)
@@ -484,15 +518,69 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openProgramInYouTube(p: Program) {
         closeOverlay()
+        markWatched(p)
         starter.programInYouTube(p)
     }
 
     fun openProgramInTizenTube(p: Program) {
         closeOverlay()
+        markWatched(p)
         starter.program(p, openInTizenTube = true)
     }
 
+    // ---- watched, shorts, hidden channels ---------------------------------------------------
+
+    private fun markWatched(p: Program) {
+        if (p.pkg !in Packages.YOUTUBE_SOURCES) return
+        val key = videoKey(p)
+        prefs.update { s -> s.copy(watched = (listOf(key) + s.watched.filterNot { it == key }).take(500)) }
+    }
+
+    fun clearWatched() = prefs.update { it.copy(watched = emptyList()) }
+    fun setHideShorts(v: Boolean) = prefs.update { it.copy(hideShorts = v) }
+    fun setHideWatched(v: Boolean) = prefs.update { it.copy(hideWatched = v) }
+
+    fun hideChannel(name: String) {
+        prefs.update { it.copy(hiddenChannels = it.hiddenChannels + name) }
+        closeOverlay()
+    }
+
+    fun showChannel(name: String) = prefs.update { it.copy(hiddenChannels = it.hiddenChannels - name) }
+
+    // ---- Kodi -------------------------------------------------------------------------------
+
+    fun toggleKodiRow() = prefs.update { s ->
+        if (s.rows.any { it.kind == RowSpec.Kind.KODI }) s.copy(rows = s.rows.filterNot { it.kind == RowSpec.Kind.KODI })
+        else s.copy(rows = s.rows + RowSpec.KODI)
+    }
+
+    fun setKodi(host: String, port: Int, user: String, password: String) =
+        prefs.update { it.copy(kodiHost = host.trim().ifBlank { "127.0.0.1" }, kodiPort = port, kodiUser = user.trim(), kodiPassword = password) }
+
+    fun testKodi() {
+        _ui.update { it.copy(kodiStatus = null) }
+        viewModelScope.launch {
+            val problem = kodi.test(prefs.settings.value.kodiConfig())
+            _ui.update { it.copy(kodiStatus = problem ?: "") }
+            if (problem == null) refreshRows()
+        }
+    }
+
+    /** Opens Kodi and resumes the movie or episode where you left off. */
+    private fun openInKodi(ref: String) {
+        starter.app(Packages.KODI)
+        viewModelScope.launch {
+            if (!kodi.play(prefs.settings.value.kodiConfig(), ref)) {
+                _ui.update { it.copy(kodiStatus = kodi.lastError ?: "Kodi didn't start the video.") }
+            }
+        }
+    }
+
     // ---- appearance ------------------------------------------------------------------------
+
+    fun setAutoTheme(v: Boolean) = prefs.update { it.copy(autoTheme = v) }
+    fun setNightTheme(t: ThemeId) = prefs.update { it.copy(nightTheme = t) }
+    fun setNightStartHour(h: Int) = prefs.update { it.copy(nightStartHour = h) }
 
     fun setTheme(t: ThemeId) = prefs.update { it.copy(theme = t) }
     fun setAccent(i: Int) = prefs.update { it.copy(accent = i) }

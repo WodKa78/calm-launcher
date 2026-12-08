@@ -42,6 +42,7 @@ fun SettingsScreen(
     vm: LauncherViewModel,
     makeDefault: () -> Unit,
     openAccessibilitySettings: () -> Unit,
+    promptText: TextPrompt,
 ) {
     val p = LocalPalette.current
     val s = ui.settings
@@ -130,6 +131,9 @@ fun SettingsScreen(
             }
         }
 
+        item { DayNightSection(ui, vm) }
+        item { RowsSection(ui, vm) }
+        item { KodiSection(ui, vm, promptText) }
         item { UpdatesSection(ui, vm) }
     }
 }
@@ -337,5 +341,107 @@ private fun SettingRow(
             if (note != null) Txt(note, size = 11.sp, color = p.muted)
         }
         Segmented(options, selected, onSelect)
+    }
+}
+
+@Composable
+private fun DayNightSection(ui: UiState, vm: LauncherViewModel) {
+    val s = ui.settings
+    val themes = ThemeId.entries
+    val hours = listOf(18, 19, 20, 21, 22)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Day & night", Modifier.padding(top = 8.dp))
+        SettingRow(
+            "Switch theme by time of day",
+            listOf("Off", "On"),
+            if (s.autoTheme) 1 else 0,
+            note = "Daytime uses the theme picked above; the evening theme runs until 07:00.",
+        ) { vm.setAutoTheme(it == 1) }
+        if (s.autoTheme) {
+            SettingRow("Evening theme", themes.map { it.label.removePrefix("Aqua ") }, themes.indexOf(s.nightTheme)) {
+                vm.setNightTheme(themes[it])
+            }
+            SettingRow("Evening starts", hours.map { "%02d:00".format(it) }, hours.indexOf(s.nightStartHour).coerceAtLeast(0)) {
+                vm.setNightStartHour(hours[it])
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowsSection(ui: UiState, vm: LauncherViewModel) {
+    val s = ui.settings
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("YouTube rows", Modifier.padding(top = 8.dp))
+        SettingRow("Hide Shorts", listOf("Off", "On"), if (s.hideShorts) 1 else 0, note = "Videos of a minute or less, or tagged #shorts") {
+            vm.setHideShorts(it == 1)
+        }
+        SettingRow(
+            "Hide videos I've watched",
+            listOf("Off", "On"),
+            if (s.hideWatched) 1 else 0,
+            note = "Videos you opened from Calm Launcher · ${s.watched.size} remembered",
+        ) { vm.setHideWatched(it == 1) }
+        if (s.watched.isNotEmpty()) {
+            PillButton("Forget watched videos (${s.watched.size})", onClick = { vm.clearWatched() })
+        }
+        if (s.hiddenChannels.isEmpty()) {
+            Txt(
+                "Hidden channels: none. Hold OK on a video and choose \"Don't show …\" to hide a channel.",
+                size = 12.sp,
+                color = p.muted,
+                maxLines = 2,
+            )
+        } else {
+            Txt("Hidden channels · press one to show it again", size = 12.sp, color = p.muted)
+            s.hiddenChannels.sorted().chunked(3).forEach { rowNames ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    rowNames.forEach { name -> PillButton("Show $name", onClick = { vm.showChannel(name) }) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KodiSection(ui: UiState, vm: LauncherViewModel, promptText: TextPrompt) {
+    val s = ui.settings
+    val p = LocalPalette.current
+    val hasRow = s.rows.any { it.kind == app.calmtv.launcher.data.RowSpec.Kind.KODI }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Kodi · continue watching", Modifier.padding(top = 8.dp))
+        Txt(
+            "In Kodi: Settings → Services → Control → turn on \"Allow remote control via HTTP\" and set a password. " +
+                "Enter the same user name and password here.",
+            size = 12.sp,
+            color = p.muted,
+            maxLines = 3,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton("Address: ${s.kodiHost}", onClick = {
+                promptText("Kodi address", s.kodiHost, TextKind.TEXT) { vm.setKodi(it, s.kodiPort, s.kodiUser, s.kodiPassword) }
+            })
+            PillButton("Port: ${s.kodiPort}", onClick = {
+                promptText("Kodi port", s.kodiPort.toString(), TextKind.NUMBER) {
+                    vm.setKodi(s.kodiHost, it.toIntOrNull() ?: s.kodiPort, s.kodiUser, s.kodiPassword)
+                }
+            })
+            PillButton("User: ${s.kodiUser.ifBlank { "none" }}", onClick = {
+                promptText("Kodi user name", s.kodiUser, TextKind.TEXT) { vm.setKodi(s.kodiHost, s.kodiPort, it, s.kodiPassword) }
+            })
+            PillButton(if (s.kodiPassword.isEmpty()) "Password: not set" else "Password: ••••", onClick = {
+                promptText("Kodi password", s.kodiPassword, TextKind.PASSWORD) { vm.setKodi(s.kodiHost, s.kodiPort, s.kodiUser, it) }
+            })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton("Test connection", onClick = { vm.testKodi() })
+            PillButton(if (hasRow) "Row added ✓" else "Add row to home screen", onClick = { vm.toggleKodiRow() }, selected = !hasRow)
+            when (val st = ui.kodiStatus) {
+                null -> Unit
+                "" -> Txt("Connected ✓", size = 13.sp, weight = FontWeight.SemiBold, color = p.accent)
+                else -> Txt(st, size = 12.sp, color = p.text, maxLines = 2)
+            }
+        }
     }
 }

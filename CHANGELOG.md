@@ -2,6 +2,14 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.27 · Calmer rows, Kodi and day & night themes
+
+- **Hide Shorts:** YouTube rows leave out videos of a minute or less, or tagged #shorts (on by default; Themes → YouTube rows)
+- **Hide videos I've watched:** videos you open from Calm Launcher disappear from Recommended and Subscriptions (on by default; can be cleared)
+- **Hide a channel:** hold OK on a video → "Don't show <channel>"; hidden channels can be shown again under Themes → YouTube rows
+- **Kodi · Continue watching:** a new row with the movies and episodes you started in Kodi, with progress bars; OK resumes them in Kodi. Set up under Themes → Kodi (needs Kodi's "Allow remote control via HTTP"). The last list is remembered when Kodi isn't running
+- **Day & night themes:** switch automatically to an evening theme (e.g. Dusk) from a chosen hour until 07:00
+
 ## 0.1.26 · Runtime on video cards
 
 - Every video card shows its runtime in the bottom-right corner ("12:34", "1:02:45"), also in Watch later
