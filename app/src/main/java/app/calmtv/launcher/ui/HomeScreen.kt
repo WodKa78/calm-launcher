@@ -3,6 +3,8 @@ package app.calmtv.launcher.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -326,8 +328,19 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
     val width = if (program.wide) d.cardW else d.cardH
     val height = if (program.wide) d.cardH else d.cardH * 1.5f
     var focused by remember { mutableStateOf(false) }
+    // When focused, scroll so the whole card is visible: picture, title and info line, not just the picture.
+    val wholeCard = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        if (focused) {
+            delay(30) // after the list's own scroll to the picture
+            wholeCard.bringIntoView()
+        }
+    }
     // Room between card and text so the focus ring never covers the title.
-    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        Modifier.width(width).bringIntoViewRequester(wholeCard),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         FocusCard(
             onClick = onClick,
             onLongClick = onLongClick,

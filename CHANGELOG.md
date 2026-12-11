@@ -2,6 +2,10 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.28 · Titles always visible when moving down
+
+- Moving down to a row now scrolls far enough to show the whole focused card (picture, title and info line), not just the picture
+
 ## 0.1.27 · Calmer rows, Kodi and day & night themes
 
 - **Hide Shorts:** YouTube rows leave out videos of a minute or less, or tagged #shorts (on by default; Themes → YouTube rows)
