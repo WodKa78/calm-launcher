@@ -1,0 +1,56 @@
+name: Calm private beta
+on:
+  push:
+    branches: [beta/calm-02]
+    paths: ['app/**', '.github/workflows/beta.yml']
+permissions:
+  contents: read
+jobs:
+  beta:
+    if: github.repository == 'WodKa78/calm-launcher' && contains(github.event.head_commit.message, '[beta]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and test isolated beta
+        run: |
+          grep -q 'app.calmtv.launcher.beta' app/build.gradle.kts
+          chmod +x gradlew
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - name: Encrypt APK
+        run: |
+          set -eu
+          cat > "$RUNNER_TEMP/pub.pem" <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtm/SDwU40gQr5qDZl+aF
+          OPy9Kj92KD2YEMJ9vkbDfH7HSYYw2oGLDw8ToFhJHpPnjB0M8XXpnI07eAaIIdUk
+          ersn9oHE4nyJx4l8ghrrsEK1shYu8T8wDkGXgFqeusF1Vx/ZV7Cr/7vp62/bRTYF
+          TpVlxEUj5nxL1qX2oLnk7WX5cJNFZEb4wLDGB/GYjtd1d4pwoSeCjDrMNDUQYMlH
+          6swDmoQWA6fA22PTgAVjowhKw57gdKOtA/X8Gpy2ek5HChbPlsfzEYqMl1nech3H
+          gD13qgmXt7oTInbTmd46rbyWL5H9Ebj75f23SZAVyVCGxzuPMJHBU89eY4RWZASm
+          g56oeMCFDRvuR1B7VA5uJDyDvnDMAzepjH3CFDRG+MewG/aNUeiozrGyjOCwhslj
+          BPRZRmEUwZQLFmO754Kl7BNJiZaQyQynLO4UGUkNkTaA8LSNd9/w7rkOUJWGlecp
+          VV11eK99wNmdsL5ZSshmoTnB6IQ3engbo0qLLnM4Tn31AgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
+          cp app/build/outputs/apk/release/app-release.apk CalmBeta.apk
+          sha256sum CalmBeta.apk
+          pass=$(openssl rand -hex 16)
+          echo "::add-mask::$pass"
+          printf %s "$pass" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0 > unlock.txt
+          echo "Wrapped key $(cat unlock.txt)"
+          7z a -tzip -mem=AES256 -p"$pass" CalmBeta.zip CalmBeta.apk
+          7z t -p"$pass" CalmBeta.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calm-Beta
+          path: |
+            CalmBeta.zip
+            unlock.txt
+          retention-days: 14
