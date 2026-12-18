@@ -24,6 +24,13 @@ data class Palette(
     val isLight: Boolean,
     val glow: List<Color> = emptyList(),
 ) {
+    // Avoid pale clock text on a light background when using a custom accent.
+    val ambientInk: Color get() {
+        val a = accent.luminance()
+        val b = bg.luminance()
+        return if ((maxOf(a,b) + 0.05f) / (minOf(a,b) + 0.05f) >= 4.5f) accent else text
+    }
+
     /** Text on an accent-filled surface: dark on light accents, light on dark ones. */
     val onAccent: Color get() = if (accent.luminance() > 0.18f) Color.Black else Color(0xFFFFFFFF)
 }
@@ -160,3 +167,6 @@ val LocalFocusEnabled = compositionLocalOf { true }
 /** TV overscan-safe margins (Android TV guidelines: 48dp sides, 27dp top/bottom). */
 val SideMargin = 48.dp
 val TopMargin = 27.dp
+
+internal fun app.calmtv.launcher.data.Settings.isEvening(hour: Int): Boolean =
+    autoTheme && (hour >= nightStartHour || hour < 7)

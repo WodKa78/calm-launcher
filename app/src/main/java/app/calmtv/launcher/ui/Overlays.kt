@@ -62,33 +62,62 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
             Modifier.width(400.dp).fillMaxHeight().background(p.surface).padding(horizontal = 28.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Txt("Choose rows", size = 22.sp, weight = FontWeight.SemiBold)
-            Txt(
-                "Press OK to add or remove a row. Press Back when finished.",
-                size = 12.sp,
-                color = p.muted,
-                maxLines = 3,
-            )
-
-            if (!ui.hasTvPermission) {
-                Txt(
-                    "The launcher needs permission to read TV rows before it can list them.",
-                    size = 13.sp,
-                    maxLines = 3,
-                )
-                PillButton("Allow access", onClick = requestPermission, focusRequester = first)
-                Txt(
-                    "If no prompt appears, run once from a computer:\nadb shell pm grant app.calmtv.launcher android.permission.READ_TV_LISTINGS",
-                    size = 11.sp,
-                    color = p.muted,
-                    maxLines = 4,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt("Add more rows", size = 21.sp, weight = FontWeight.SemiBold)
+                PillButton("Done", onClick = { vm.closeOverlay() })
+            }
+            Txt("Press OK to add or remove rows. Changes are saved immediately.",
+                size = 12.sp, color = p.muted, maxLines = 2)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "watch-later") {
+                    PickRow(
+                        title = "Watch later",
+                        source = "Videos you saved · ${ui.settings.watchLater.size}",
+                        mark = { AppMark("W", null, 30.dp) },
+                        isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.WATCH_LATER },
+                        onClick = { vm.toggleWatchLaterRow() },
+                        focusRequester = first,
+                    )
+                }
+                item(key = "kodi") {
+                    PickRow(
+                        title = "Continue watching",
+                        source = "Kodi · movies and episodes you started",
+                        mark = { AppMark("Kodi", ui.appsByPkg[Packages.KODI]?.icon, 30.dp) },
+                        isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.KODI },
+                        onClick = { vm.toggleKodiRow() },
+                        focusRequester = null,
+                    )
+                }
+                if (!ui.hasTvPermission) {
+                    item(key = "permission") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Txt("Allow TV access for Play Next and rows shared by other apps.",
+                                size = 13.sp, maxLines = 3)
+                            PillButton("Allow access", onClick = requestPermission)
+                            Txt("If no prompt appears, run once from a computer:\nadb shell pm grant app.calmtv.launcher android.permission.READ_TV_LISTINGS",
+                                size = 11.sp, color = p.muted, maxLines = 4)
+                        }
+                    }
+                } else {
+                    item(key = "play-next") {
+                        PickRow(
+                            title = "Play Next",
+                            source = "Android · videos you started",
+                            mark = { AppMark("▶", null, 30.dp) },
+                            isAdded = playNextKey in added,
+                            onClick = { vm.togglePlayNextRow() },
+                            focusRequester = null,
+                        )
+                    }
+                    item(key = "refresh") {
+                        PillButton("Refresh app rows", onClick = { vm.refreshAvailable() })
+                    }
                     if (youtubeChannels == 0 && smartTubeChannels > 0) {
                         item(key = "yt-via-smarttube") {
                             Txt(
@@ -123,40 +152,12 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
                             mark = { AppMark(app?.label ?: ch.name, app?.icon, 30.dp) },
                             isAdded = spec.key in added,
                             onClick = { vm.toggleChannelRow(ch) },
-                            focusRequester = if (ch == ui.available.first()) first else null,
-                        )
-                    }
-                    item(key = "watch-later") {
-                        PickRow(
-                            title = "Watch later",
-                            source = "Videos you saved · ${ui.settings.watchLater.size}",
-                            mark = { AppMark("W", null, 30.dp) },
-                            isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.WATCH_LATER },
-                            onClick = { vm.toggleWatchLaterRow() },
                             focusRequester = null,
-                        )
-                    }
-                    item(key = "kodi") {
-                        PickRow(
-                            title = "Continue watching",
-                            source = "Kodi · movies and episodes you started",
-                            mark = { AppMark("Kodi", ui.appsByPkg[Packages.KODI]?.icon, 30.dp) },
-                            isAdded = ui.settings.rows.any { it.kind == RowSpec.Kind.KODI },
-                            onClick = { vm.toggleKodiRow() },
-                            focusRequester = null,
-                        )
-                    }
-                    item(key = "play-next") {
-                        PickRow(
-                            title = "Play Next",
-                            source = "Android · videos you started",
-                            mark = { AppMark("▶", null, 30.dp) },
-                            isAdded = playNextKey in added,
-                            onClick = { vm.togglePlayNextRow() },
-                            focusRequester = if (ui.available.isEmpty()) first else null,
                         )
                     }
                 }
+            }
+            if (ui.hasTvPermission) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Txt("For YouTube rows, open videos in", size = 12.sp, color = p.muted)
                     Segmented(listOf("YouTube", "TizenTube"), if (ui.settings.openInTizenTube) 1 else 0) {

@@ -68,7 +68,7 @@ fun LauncherApp(
         }
     }
     val s = ui.settings
-    val night = s.autoTheme && (hour >= s.nightStartHour || hour < 7)
+    val night = s.isEvening(hour)
     val pal = palette(if (night) s.nightTheme else s.theme, s.accent)
 
     CompositionLocalProvider(
@@ -134,12 +134,9 @@ private fun Ambient(ui: app.calmtv.launcher.UiState) {
     }
     val points = listOf(Alignment.TopStart, Alignment.BottomEnd, Alignment.TopEnd, Alignment.BottomStart)
     val format = java.time.format.DateTimeFormatter.ofPattern(if (ui.settings.clock24) "HH:mm" else "h:mm a")
-    val ink = androidx.compose.ui.graphics.Color(0xffacbac9)
-    val wallpaper = androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-        androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color(0xff101d28),
-        androidx.compose.ui.graphics.Color.Black))
-    Box(Modifier.fillMaxSize().background(wallpaper).padding(64.dp),
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize().themeBackground(p).padding(64.dp),
         contentAlignment = points[now.minute % points.size]) {
-        Txt(now.format(format), size = 56.sp, color = ink)
+        Txt(now.format(format), size = 56.sp, color = p.ambientInk)
     }
 }

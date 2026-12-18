@@ -1,6 +1,7 @@
 package app.calmtv.launcher.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -245,13 +248,24 @@ fun ThemesScreen(ui: UiState, vm: LauncherViewModel, night: Boolean) {
     val choice = if (evening) s.nightTheme else s.theme
     val first = remember { FocusRequester() }
     val initial = remember { choice }
+    val gallery = rememberLazyListState()
+    var scheduleFocused by remember { mutableStateOf(false) }
+    var timeFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(scheduleFocused, timeFocused, s.autoTheme) {
+        if (scheduleFocused || timeFocused) {
+            // Let the time selector finish expanding before aligning the final item.
+            androidx.compose.runtime.withFrameNanos { }
+            gallery.scrollToItem((gallery.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        }
+    }
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { first.requestFocus() }
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 36.dp),
+        state = gallery,
+        modifier = Modifier.fillMaxSize().padding(bottom = 32.dp),
+        contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
@@ -308,7 +322,25 @@ fun ThemesScreen(ui: UiState, vm: LauncherViewModel, night: Boolean) {
             }
         }
 
-        item { DayNightSection(ui, vm) }
+        item(key = "schedule") {
+            Column(Modifier.onFocusChanged { scheduleFocused = it.hasFocus }.focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Day & night")
+                SettingRow("Switch theme by time of day", listOf("Off", "On"), if (s.autoTheme) 1 else 0,
+                    note = "Evening ends at 07:00.") { vm.setAutoTheme(it == 1) }
+                if (s.autoTheme) {
+                    val hours = (18..22).toList()
+                    Column(Modifier.fillMaxWidth().onFocusChanged { timeFocused = it.hasFocus }.focusGroup()
+                        .background(p.surface, RoundedCornerShape(12.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Txt("Evening starts", size = 14.sp, weight = FontWeight.Medium)
+                        Segmented(hours.map { "%02d:00".format(it) }, hours.indexOf(s.nightStartHour).coerceAtLeast(0)) {
+                            vm.setNightStartHour(hours[it])
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -380,26 +412,6 @@ private fun SettingRow(
             if (note != null) Txt(note, size = 11.sp, color = p.muted)
         }
         Segmented(options, selected, onSelect)
-    }
-}
-
-@Composable
-private fun DayNightSection(ui: UiState, vm: LauncherViewModel) {
-    val s = ui.settings
-    val hours = listOf(18, 19, 20, 21, 22)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("Day & night", Modifier.padding(top = 8.dp))
-        SettingRow(
-            "Switch theme by time of day",
-            listOf("Off", "On"),
-            if (s.autoTheme) 1 else 0,
-            note = "Choose Day or Evening above. The evening theme runs until 07:00.",
-        ) { vm.setAutoTheme(it == 1) }
-        if (s.autoTheme) {
-            SettingRow("Evening starts", hours.map { "%02d:00".format(it) }, hours.indexOf(s.nightStartHour).coerceAtLeast(0)) {
-                vm.setNightStartHour(hours[it])
-            }
-        }
     }
 }
 
@@ -586,7 +598,7 @@ fun RowsScreen(ui: UiState, vm: LauncherViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt("Rows", size = 24.sp, weight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                PillButton("Choose rows", onClick = { vm.openOverlay(app.calmtv.launcher.Overlay.AddRow) },
+                PillButton("Add more rows", onClick = { vm.openOverlay(app.calmtv.launcher.Overlay.AddRow) },
                     focusRequester = first)
                 Spacer(Modifier.width(12.dp))
                 PillButton("Done", onClick = { vm.goHome() })
@@ -598,7 +610,7 @@ fun RowsScreen(ui: UiState, vm: LauncherViewModel) {
         }
         item { SectionLabel("Home screen order") }
         if (s.rows.isEmpty()) {
-            item { Txt("Choose rows to add videos below your favourites.", size = 14.sp, color = p.muted) }
+            item { Txt("Select Add more rows to put videos below your favourites.", size = 14.sp, color = p.muted) }
         }
         s.rows.forEachIndexed { index, row ->
             item(key = row.key) {
@@ -616,6 +628,9 @@ fun RowsScreen(ui: UiState, vm: LauncherViewModel) {
                     })
                 }
             }
+        }
+        item(key = "more-rows") {
+            PillButton("+ Add more rows", onClick = { vm.openOverlay(app.calmtv.launcher.Overlay.AddRow) })
         }
     }
 }

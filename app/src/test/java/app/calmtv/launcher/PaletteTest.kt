@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.luminance
 import app.calmtv.launcher.data.ThemeId
 import app.calmtv.launcher.ui.AccentChoices
 import app.calmtv.launcher.ui.palette
+import app.calmtv.launcher.ui.isEvening
+import app.calmtv.launcher.data.Settings
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -28,6 +30,16 @@ class PaletteTest {
         }
     }
 
+    @Test fun scheduleBoundaries() {
+        val settings = Settings(autoTheme = true, nightStartHour = 21)
+        assertFalse(settings.isEvening(20))
+        assertTrue(settings.isEvening(21))
+        assertTrue(settings.isEvening(0))
+        assertTrue(settings.isEvening(6))
+        assertFalse(settings.isEvening(7))
+        assertFalse(settings.copy(autoTheme = false).isEvening(23))
+    }
+
     @Test fun foregroundContrast() {
         for (id in ThemeId.entries) for (i in AccentChoices.indices) {
             val p = palette(id, i)
@@ -35,6 +47,7 @@ class PaletteTest {
                 assertTrue(id.name, contrast(p.text, background) >= 4.5f)
             }
             assertTrue(id.name, contrast(p.accent, p.onAccent) >= 4.5f)
+            assertTrue(id.name, contrast(p.ambientInk, p.bg) >= 4.5f)
         }
     }
 }

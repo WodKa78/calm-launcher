@@ -2,6 +2,12 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.32 · More rows and themed ambient clock
+
+- Open Add more rows at either end of the Rows menu. Select several rows, refresh app sources or choose Done. Kodi and Watch later are available without TV provider access.
+- The Themes menu scrolls the evening controls into view with extra room below the time buttons.
+- Ambient mode and Activate now use the current theme, including scheduled changes, gradients and a contrasting clock colour.
+
 ## 0.1.31 · Theme gallery and six new palettes
 
 - Open Themes on Home to preview all twelve palettes. Select a card with OK.
