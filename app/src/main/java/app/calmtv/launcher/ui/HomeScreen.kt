@@ -90,7 +90,7 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = TopMargin, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -163,9 +163,9 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
         }
         PillButton("Rows", onClick = { vm.show(Screen.ROWS) })
         Spacer(Modifier.width(10.dp))
-        PillButton("Themes", onClick = { vm.show(Screen.SETTINGS) }, icon = { PaletteIcon(it, 15.dp) })
+        PillButton("Themes", onClick = { vm.show(Screen.THEMES) }, icon = { PaletteIcon(it, 15.dp) })
         Spacer(Modifier.width(10.dp))
-        PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })
+        PillButton("Settings", onClick = { vm.show(Screen.SETTINGS) }, icon = { GearIcon(it, 15.dp) })
     }
 }
 
@@ -295,7 +295,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
                     when {
                         row.combined -> "Nothing to resume. Check Kodi and TV row access in settings."
                         row.spec.kind == RowSpec.Kind.WATCH_LATER -> "Nothing saved yet. Hold OK on a video and choose Watch later."
-                        row.spec.kind == RowSpec.Kind.KODI -> "Nothing in progress, or Kodi can't be reached. See Themes → Kodi."
+                        row.spec.kind == RowSpec.Kind.KODI -> "Nothing in progress, or Kodi can't be reached. See Settings → Kodi."
                         isYouTube -> "Waiting for this row's videos."
                         else -> "This row is empty right now."
                     },

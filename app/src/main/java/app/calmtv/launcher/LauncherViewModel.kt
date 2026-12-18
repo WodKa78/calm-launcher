@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, APPS, SETTINGS, ROWS, DIAGNOSTICS }
+enum class Screen { HOME, APPS, SETTINGS, THEMES, ROWS, DIAGNOSTICS }
 
 /** Where an app tile lives on the home screen; used for menus and for move mode. */
 enum class Area { FAVOURITES, APPS }
@@ -463,7 +463,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Hide Shorts, already-watched videos and hidden channels, as set under Themes → Rows. */
+    /** Hide Shorts, already-watched videos and hidden channels, as set under Settings → YouTube rows. */
     private fun filterYouTube(programs: List<Program>): List<Program> {
         val s = prefs.settings.value
         val watched = s.watched.toSet()

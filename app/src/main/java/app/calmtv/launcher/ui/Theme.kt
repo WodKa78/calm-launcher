@@ -1,5 +1,9 @@
 package app.calmtv.launcher.ui
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -18,9 +22,10 @@ data class Palette(
     val accent: Color,
     val ring: Color,
     val isLight: Boolean,
+    val glow: List<Color> = emptyList(),
 ) {
     /** Text on an accent-filled surface: dark on light accents, light on dark ones. */
-    val onAccent: Color get() = if (accent.luminance() > 0.4f) Color(0xFF10181C) else Color(0xFFFFFFFF)
+    val onAccent: Color get() = if (accent.luminance() > 0.18f) Color.Black else Color(0xFFFFFFFF)
 }
 
 /*
@@ -32,6 +37,20 @@ private val DeepAqua = Color(0xFF4FA3A5)
 private val CloudDancer = Color(0xFFF0EEE9) // PANTONE 11-4201, Color of the Year 2026
 
 private fun base(theme: ThemeId): Palette = when (theme) {
+    ThemeId.GRAPHITE -> Palette(
+        Color(0xFF151515), Color(0xFF242424), Color(0xFF383838),
+        Color.White, Color(0xFFBDBDBD), Color(0xFFE0E0E0), Color.White, false,
+    )
+    ThemeId.CITRUS -> vibrant(0xFF211307, 0xFF42250E, 0xFF603319, 0xFFFFBF66,
+        0xFFFF4100, 0xFFFF7800, 0xFFFFCD35)
+    ThemeId.SCARLET -> vibrant(0xFF1E080F, 0xFF3C121C, 0xFF571D25, 0xFFFF9292,
+        0xFFBC003D, 0xFFFF102A, 0xFFFF5834)
+    ThemeId.BLOOM -> vibrant(0xFF200D22, 0xFF391635, 0xFF55204C, 0xFFFF9DCE,
+        0xFF9D19D9, 0xFFFF1685, 0xFFFF62CE)
+    ThemeId.SUNSET -> vibrant(0xFF200E18, 0xFF43172B, 0xFF5A2035, 0xFFFFB481,
+        0xFFFF9000, 0xFFFF302B, 0xFFFF1390)
+    ThemeId.AURORA -> vibrant(0xFF080E26, 0xFF151F40, 0xFF25335E, 0xFF74F5DB,
+        0xFF884CFF, 0xFF2263FD, 0xFF00F6B8)
     ThemeId.NIGHT -> Palette(
         bg = Color(0xFF10181C), surface = Color(0xFF1A252A), surface2 = Color(0xFF24333A),
         text = Color(0xFFEEF6F7), muted = Color(0xFF9FB4B8), accent = AquaSplash,
@@ -63,6 +82,38 @@ private fun base(theme: ThemeId): Palette = when (theme) {
         text = Color(0xFFEFFAFA), muted = Color(0xFFA3C7C9), accent = AquaSplash,
         ring = Color(0xFFF4FBFB), isLight = false,
     )
+}
+
+private fun vibrant(bg: Long, surface: Long, raised: Long, accent: Long,
+                    start: Long, middle: Long, end: Long) = Palette(
+    Color(bg), Color(surface), Color(raised), Color.White, Color(0xFFEDEAF0),
+    Color(accent), Color.White, false, listOf(Color(start), Color(middle), Color(end)),
+)
+
+// Cache the brushes at the actual viewport size. Keep the brightest colour along
+// the outside edge, with a darker centre for titles, metadata and remote focus.
+fun Modifier.themeBackground(p: Palette): Modifier = drawWithCache {
+    if (p.glow.isEmpty()) {
+        onDrawBehind { drawRect(p.bg) }
+    } else {
+        val colours = Brush.linearGradient(p.glow, Offset.Zero, Offset(size.width, size.height * 0.4f))
+        val horizon = Brush.verticalGradient(
+            0f to p.bg.copy(alpha = 0.04f), 0.065f to p.bg.copy(alpha = 0.66f),
+            0.40f to p.bg.copy(alpha = 0.90f), 0.85f to p.bg.copy(alpha = 0.84f),
+            1f to p.bg.copy(alpha = 0.54f),
+        )
+        val shade = Brush.radialGradient(
+            0f to p.bg.copy(alpha = 0.72f), 0.58f to p.bg.copy(alpha = 0.45f),
+            0.88f to p.bg.copy(alpha = 0.08f), 1f to p.bg.copy(alpha = 0f),
+            center = Offset(size.width * 0.44f, size.height * 0.65f),
+            radius = size.width * 0.63f,
+        )
+        onDrawBehind {
+            drawRect(colours)
+            drawRect(horizon)
+            drawRect(shade)
+        }
+    }
 }
 
 /** Index 0 means "theme default". */

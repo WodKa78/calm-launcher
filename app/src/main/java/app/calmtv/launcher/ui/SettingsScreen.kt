@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
@@ -59,67 +62,21 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt("Appearance", size = 24.sp, weight = FontWeight.SemiBold)
+                Txt("Settings", size = 24.sp, weight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                PillButton("Row diagnostics", onClick = { vm.openDiagnostics() })
+                PillButton("Row diagnostics", onClick = { vm.openDiagnostics() }, focusRequester = first)
                 Spacer(Modifier.width(10.dp))
                 PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })
             }
         }
 
         item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Theme")
-                ThemeId.entries.chunked(3).forEachIndexed { rowIndex, rowThemes ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        rowThemes.forEachIndexed { i, t ->
-                            ThemeCard(
-                                theme = t,
-                                selected = s.theme == t,
-                                onClick = { vm.setTheme(t) },
-                                modifier = Modifier.weight(1f),
-                                focusRequester = if (rowIndex == 0 && i == 0) first else null,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Accent")
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AccentChoices.forEachIndexed { i, (name, color) ->
-                        val swatch = color ?: palette(s.theme, 0).accent
-                        FocusCard(
-                            onClick = { vm.setAccent(i) },
-                            modifier = Modifier.size(34.dp),
-                            shape = CircleShape,
-                            background = swatch,
-                            focusScale = 1.15f,
-                        ) { _ ->
-                            if (s.accent == i) {
-                                Box(
-                                    Modifier.align(Alignment.Center).size(10.dp).clip(CircleShape)
-                                        .background(if (swatch.luminance() > 0.4f) Color(0xFF10181C) else Color.White),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Txt(AccentChoices.getOrNull(s.accent)?.first ?: "", size = 12.sp, color = p.muted)
-                }
-            }
-        }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,7 +94,6 @@ fun SettingsScreen(
             }
         }
 
-        item { DayNightSection(ui, vm) }
         item { RowsSection(ui, vm) }
         item { KodiSection(ui, vm, promptText) }
         item { UpdatesSection(ui, vm) }
@@ -282,32 +238,108 @@ private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
 }
 
 @Composable
+fun ThemesScreen(ui: UiState, vm: LauncherViewModel, night: Boolean) {
+    val s = ui.settings
+    val p = LocalPalette.current
+    var evening by remember(s.autoTheme) { mutableStateOf(night) }
+    val choice = if (evening) s.nightTheme else s.theme
+    val first = remember { FocusRequester() }
+    val initial = remember { choice }
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { first.requestFocus() }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Txt("Themes", size = 24.sp, weight = FontWeight.SemiBold)
+                if (s.autoTheme) {
+                    Segmented(listOf("Day", "Evening"), if (evening) 1 else 0) { evening = it == 1 }
+                }
+                Spacer(Modifier.weight(1f))
+                Txt("Active · " + (if (night) s.nightTheme else s.theme).label, size = 13.sp, color = p.text)
+                PillButton("Done", onClick = { vm.goHome() })
+            }
+        }
+        ThemeId.entries.chunked(4).forEachIndexed { index, themes ->
+            item(key = "themes-$index") {
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    themes.forEach { theme ->
+                        ThemeCard(
+                            theme = theme,
+                            selected = choice == theme,
+                            onClick = { if (evening) vm.setNightTheme(theme) else vm.setTheme(theme) },
+                            modifier = Modifier.weight(1f),
+                            focusRequester = if (initial == theme) first else null,
+                            accentIndex = s.accent,
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Accent")
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AccentChoices.forEachIndexed { i, (name, color) ->
+                        val swatch = color ?: palette(choice, 0).accent
+                        FocusCard(
+                            onClick = { vm.setAccent(i) },
+                            modifier = Modifier.size(34.dp),
+                            shape = CircleShape,
+                            background = swatch,
+                            focusScale = 1.15f,
+                        ) { _ ->
+                            if (s.accent == i) {
+                                Box(
+                                    Modifier.align(Alignment.Center).size(10.dp).clip(CircleShape)
+                                        .background(if (swatch.luminance() > 0.18f) Color(0xFF10181C) else Color.White),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Txt(AccentChoices.getOrNull(s.accent)?.first ?: "", size = 12.sp, color = p.muted)
+                }
+            }
+        }
+
+        item { DayNightSection(ui, vm) }
+    }
+}
+
+@Composable
 private fun ThemeCard(
     theme: ThemeId,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
     focusRequester: FocusRequester?,
+    accentIndex: Int,
 ) {
     val p = LocalPalette.current
-    val t = palette(theme, 0)
+    val t = palette(theme, accentIndex)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FocusCard(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(84.dp),
+            modifier = Modifier.fillMaxWidth().height(66.dp),
             shape = RoundedCornerShape(12.dp),
             background = t.bg,
             focusRequester = focusRequester,
             focusScale = 1.05f,
         ) { _ ->
-            Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxSize().then(if (t.glow.isEmpty()) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(t.glow))).padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(28.dp, 6.dp).clip(RoundedCornerShape(3.dp)).background(t.text))
-                Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(t.surface2))
                     Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(t.surface2))
                     Box(Modifier.weight(0.8f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(t.surface))
                 }
-                Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(4) { idx ->
                         Box(
                             Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(3.dp))
@@ -322,7 +354,7 @@ private fun ThemeCard(
                 )
             }
         }
-        Txt(theme.label, size = 14.sp, weight = FontWeight.SemiBold)
+        Txt(if (selected) "✓ " + theme.label else theme.label, size = 14.sp, weight = FontWeight.SemiBold)
         Txt(theme.description, size = 11.sp, color = p.muted)
     }
 }
@@ -354,7 +386,6 @@ private fun SettingRow(
 @Composable
 private fun DayNightSection(ui: UiState, vm: LauncherViewModel) {
     val s = ui.settings
-    val themes = ThemeId.entries
     val hours = listOf(18, 19, 20, 21, 22)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Day & night", Modifier.padding(top = 8.dp))
@@ -362,12 +393,9 @@ private fun DayNightSection(ui: UiState, vm: LauncherViewModel) {
             "Switch theme by time of day",
             listOf("Off", "On"),
             if (s.autoTheme) 1 else 0,
-            note = "Daytime uses the theme picked above; the evening theme runs until 07:00.",
+            note = "Choose Day or Evening above. The evening theme runs until 07:00.",
         ) { vm.setAutoTheme(it == 1) }
         if (s.autoTheme) {
-            SettingRow("Evening theme", themes.map { it.label.removePrefix("Aqua ") }, themes.indexOf(s.nightTheme)) {
-                vm.setNightTheme(themes[it])
-            }
             SettingRow("Evening starts", hours.map { "%02d:00".format(it) }, hours.indexOf(s.nightStartHour).coerceAtLeast(0)) {
                 vm.setNightStartHour(hours[it])
             }
@@ -550,7 +578,7 @@ fun RowsScreen(ui: UiState, vm: LauncherViewModel) {
     }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

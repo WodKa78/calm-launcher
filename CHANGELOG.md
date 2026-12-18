@@ -2,6 +2,13 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.31 · Theme gallery and six new palettes
+
+- Open Themes on Home to preview all twelve palettes. Select a card with OK.
+- Try Graphite for greyscale, Citrus for orange, Scarlet for red, Bloom for pink, Sunset for all three warm colours, or Aurora for violet and teal.
+- Pick an accent and schedule separate day and evening themes from the same screen.
+- Open Settings for updates, Ambient clock, Kodi, Android settings and other launcher controls. On older versions update through Themes → Updates.
+
 ## 0.1.30 · Rows menu and ambient preview
 
 - Open Rows beside Themes to choose, reorder and remove home screen rows or combine Kodi with Play Next.

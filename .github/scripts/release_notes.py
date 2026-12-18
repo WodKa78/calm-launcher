@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-FOOTER = ("\n\n---\n**Install:** in Calm Launcher open **Themes → Updates**, "
+FOOTER = ("\n\n---\n**Install:** in Calm Launcher open **Settings → Updates**, "
           "or download `CalmLauncher.apk` below (first install: see the README).")
 
 

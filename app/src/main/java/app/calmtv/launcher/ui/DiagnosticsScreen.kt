@@ -41,7 +41,7 @@ fun DiagnosticsScreen(ui: UiState, vm: LauncherViewModel, requestPermission: () 
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

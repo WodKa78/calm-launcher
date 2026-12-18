@@ -13,6 +13,12 @@ enum class ThemeId(val label: String, val description: String) {
     LAGOON("Lagoon", "Deep teal, white focus"),
     DUSK("Dusk", "Soft lavender on dark plum-grey"),
     SAGE("Sage", "Calm green on dark moss"),
+    GRAPHITE("Graphite", "Greyscale · silver focus"),
+    CITRUS("Citrus", "Amber to bright orange"),
+    SCARLET("Scarlet", "Crimson to poppy red"),
+    BLOOM("Bloom", "Plum to electric pink"),
+    SUNSET("Sunset", "Orange, red and hot pink"),
+    AURORA("Aurora", "Midnight, violet and teal"),
 }
 
 enum class CardSize(val label: String) { SMALL("Small"), MEDIUM("Medium"), LARGE("Large") }

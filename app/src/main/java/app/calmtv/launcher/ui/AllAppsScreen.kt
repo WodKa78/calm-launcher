@@ -52,7 +52,7 @@ fun AllAppsScreen(ui: UiState, vm: LauncherViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(p.bg).padding(top = TopMargin)) {
+    Column(Modifier.fillMaxSize().padding(top = TopMargin)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = SideMargin),
             verticalAlignment = Alignment.CenterVertically,

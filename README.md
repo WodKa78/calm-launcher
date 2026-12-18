@@ -1,7 +1,7 @@
 # Calm Launcher (Android TV)
 
 A clean home screen for the NVIDIA Shield: favourites (Kodi and YouTube first), an All apps grid,
-four themes built on Pantone's 2027 Color of the Year (Aqua Splash), direct buttons for Themes and Android settings, and home-screen rows that appear
+twelve themes, direct buttons for Rows, Themes and Settings, and home-screen rows that appear
 **only when you add them** — including YouTube's own recommendations, opened in TizenTube if you like.
 
 No ads, no sponsored rows, no analytics, no account. The only network use is downloading the
@@ -34,7 +34,7 @@ Keep a private copy of the keystore: losing it means one manual uninstall/reinst
 
 Once installed, the launcher updates itself: it checks this repository's latest release twice a day.
 When there's a new one, an **Update to …** button appears on the home screen (and under
-**Themes → Updates**). The first time, Android asks you to allow Calm Launcher to
+**Settings → Updates**). The first time, Android asks you to allow Calm Launcher to
 *Install unknown apps*; after that it's one confirmation per update.
 
 ## Install on the Shield
@@ -51,7 +51,7 @@ When there's a new one, an **Update to …** button appears on the home screen (
 
 ## Make it the home screen
 
-**From the launcher (no computer):** Themes → Default launcher.
+**From the launcher (no computer):** Settings → Default launcher.
 - *Make default* uses Android's own "default home app" choice where the TV has one.
 - *Home button opens Calm Launcher (Shield)*: the Shield has no such choice, so turn on
   **Calm Launcher · Home button** under Settings → Device Preferences → Accessibility. It brings
@@ -95,7 +95,7 @@ above. Some YouTube versions simply don't publish on some devices — that part 
 
 ### Open in TizenTube
 
-With *Open YouTube videos in → TizenTube* (Themes screen, or the Add a row panel), YouTube cards
+With *Open YouTube videos in → TizenTube* (Settings screen, or the Add a row panel), YouTube cards
 open in TizenTube Cobalt (`io.gh.reisxd.tizentube.cobalt`) as a normal `youtube.com/watch?v=…` link.
 If TizenTube isn't installed, or a card has no video id, the official YouTube app is used.
 
@@ -105,7 +105,7 @@ Shows the movies and episodes you started in Kodi, and resumes them with OK.
 
 1. In Kodi: **Settings → Services → Control** → turn on **Allow remote control via HTTP**, and set a
    user name and password (Kodi asks for one). Port 8080 is the default.
-2. In Calm Launcher: **Themes → Kodi** → enter the same user name and password → **Test connection**
+2. In Calm Launcher: **Settings → Kodi** → enter the same user name and password → **Test connection**
    → **Add row to home screen**.
 
 The launcher remembers the last list, so the row still shows when Kodi isn't running; opening an item

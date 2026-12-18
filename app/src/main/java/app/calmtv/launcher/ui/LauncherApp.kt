@@ -87,11 +87,12 @@ fun LauncherApp(
             }
         }
 
-        Box(Modifier.fillMaxSize().background(pal.bg)) {
+        Box(Modifier.fillMaxSize().themeBackground(pal)) {
             CompositionLocalProvider(LocalFocusEnabled provides (ui.overlay == null)) {
                 when (ui.screen) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
+                    Screen.THEMES -> ThemesScreen(ui, vm, night)
                     Screen.ROWS -> RowsScreen(ui, vm)
                     Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText, activateAmbient)
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
