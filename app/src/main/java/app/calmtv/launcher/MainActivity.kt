@@ -76,7 +76,6 @@ class MainActivity : ComponentActivity() {
                 promptText = ::promptText,
                 requestPermission = ::requestTvPermission,
                 makeDefault = ::makeDefaultLauncher,
-                openAccessibilitySettings = ::openAccessibilitySettings,
             )
         }
 
@@ -125,9 +124,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resetIdle()
-        // We're in front: no need for the service to reopen us after an update anymore.
-        getSharedPreferences(HomeOverrideService.BOOT_PREFS, MODE_PRIVATE)
-            .edit().putBoolean(HomeOverrideService.KEY_RELAUNCH, false).apply()
         vm.onResume()
     }
 
@@ -159,10 +155,6 @@ class MainActivity : ComponentActivity() {
         if (!ok) vm.onDefaultRequestFinished(launched = false)
     }
 
-    private fun openAccessibilitySettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-    }
 
     /** Android's own text dialog: works with the TV's on-screen keyboard and voice input. */
     private fun promptText(title: String, current: String, kind: TextKind, onDone: (String) -> Unit) {

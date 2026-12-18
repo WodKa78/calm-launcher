@@ -46,7 +46,6 @@ fun SettingsScreen(
     ui: UiState,
     vm: LauncherViewModel,
     makeDefault: () -> Unit,
-    openAccessibilitySettings: () -> Unit,
     promptText: TextPrompt,
 ) {
     val p = LocalPalette.current
@@ -72,7 +71,7 @@ fun SettingsScreen(
             }
         }
 
-        item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
+        item { DefaultLauncherSection(ui, vm, makeDefault) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -148,14 +147,12 @@ private fun DefaultLauncherSection(
     ui: UiState,
     vm: LauncherViewModel,
     makeDefault: () -> Unit,
-    openAccessibilitySettings: () -> Unit,
 ) {
     val p = LocalPalette.current
     val status = when {
-        ui.isDefaultHome -> "Calm Launcher is your default home screen."
-        ui.homeOverrideOn && ui.competingHomeButtons.isEmpty() -> "The Home button opens Calm Launcher."
+        ui.isDefaultHome -> "Calm Beta is your default home screen."
         ui.otherDefaultHome != null -> "${ui.otherDefaultHome.second} is still the default home app."
-        else -> "The Home button doesn't open Calm Launcher yet."
+        else -> "The Home button doesn't open Calm Beta yet."
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Default launcher")
@@ -163,17 +160,8 @@ private fun DefaultLauncherSection(
             status,
             size = 14.sp,
             weight = FontWeight.SemiBold,
-            color = if (ui.isDefaultHome || (ui.homeOverrideOn && ui.competingHomeButtons.isEmpty())) p.accent else p.text,
+            color = if (ui.isDefaultHome) p.accent else p.text,
         )
-        if (ui.competingHomeButtons.isNotEmpty()) {
-            Txt(
-                "${ui.competingHomeButtons.joinToString()} also catches the Home button and gets it first. " +
-                    "Turn its Home button option off (in its own settings, or under Accessibility).",
-                size = 13.sp,
-                color = p.text,
-                maxLines = 3,
-            )
-        }
         ui.otherDefaultHome?.let { (pkg, name) ->
             Row(
                 Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
@@ -184,7 +172,7 @@ private fun DefaultLauncherSection(
                 Column(Modifier.weight(1f)) {
                     Txt("Release $name as home app", size = 14.sp, weight = FontWeight.Medium)
                     Txt(
-                        "Opens $name's app info: choose Clear defaults. Then press Home and pick Calm Launcher → Always.",
+                        "Opens $name's app info: choose Clear defaults. Then press Home and pick Calm Beta → Always.",
                         size = 12.sp,
                         color = p.muted,
                         maxLines = 3,
@@ -211,24 +199,6 @@ private fun DefaultLauncherSection(
             if (ui.isDefaultHome) Txt("Done ✓", size = 13.sp, color = p.accent)
             else PillButton("Make default", onClick = makeDefault, selected = true)
         }
-        Row(
-            Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
-                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Txt("Home button opens Calm Launcher (Shield)", size = 14.sp, weight = FontWeight.Medium)
-                Txt(
-                    if (ui.homeOverrideOn) "On. Also brings Calm Launcher back if another home screen opens by itself (e.g. after an update)."
-                    else "No computer needed: in Accessibility, open \"Calm Launcher · Home button\" and turn it on.",
-                    size = 12.sp,
-                    color = p.muted,
-                    maxLines = 3,
-                )
-            }
-            PillButton(if (ui.homeOverrideOn) "Settings" else "Turn on", onClick = openAccessibilitySettings, selected = !ui.homeOverrideOn)
-        }
     }
 }
 
@@ -241,7 +211,7 @@ private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
         UpdateState.Checking -> "Checking GitHub…"
         UpdateState.UpToDate -> "You have the latest version."
         is UpdateState.Available -> "Version ${u.info.versionName} is available."
-        is UpdateState.NeedsPermission -> "Allow Calm Launcher to install apps (Install unknown apps), then come back."
+        is UpdateState.NeedsPermission -> "Allow Calm Beta to install apps (Install unknown apps), then come back."
         is UpdateState.Downloading -> "Downloading ${u.info.versionName}… ${u.percent}%"
         UpdateState.Installing -> "Opening Android's installer…"
         is UpdateState.Failed -> u.message
@@ -257,7 +227,7 @@ private fun UpdatesSection(ui: UiState, vm: LauncherViewModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Txt("Calm Launcher ${ui.versionName}", size = 14.sp, weight = FontWeight.Medium)
+                Txt("Calm Beta ${ui.versionName}", size = 14.sp, weight = FontWeight.Medium)
                 Txt(status, size = 12.sp, color = p.muted, maxLines = 3)
             }
             // Always the same button (only its label changes), so focus stays here while it works.
@@ -386,7 +356,7 @@ private fun RowsSection(ui: UiState, vm: LauncherViewModel) {
             "Hide videos I've watched",
             listOf("Off", "On"),
             if (s.hideWatched) 1 else 0,
-            note = "Videos you opened from Calm Launcher · ${s.watched.size} remembered",
+            note = "Videos you opened from Calm Beta · ${s.watched.size} remembered",
         ) { vm.setHideWatched(it == 1) }
         if (s.watched.isNotEmpty()) {
             PillButton("Forget watched videos (${s.watched.size})", onClick = { vm.clearWatched() })

@@ -175,20 +175,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val other = defaultPkg
             ?.takeIf { it != ctx.packageName && it != "android" && it in homeApps }
             ?.let { it to label(it) }
-        val enabledServices = android.provider.Settings.Secure.getString(
-            ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ).orEmpty()
-        val competing = enabledServices.split(':')
-            .mapNotNull { it.substringBefore('/').takeIf(String::isNotBlank) }
-            .filter { it != ctx.packageName && it in homeApps }
-            .distinct()
-            .map { label(it) }
         _ui.update {
             it.copy(
                 isDefaultHome = defaultPkg == ctx.packageName,
-                homeOverrideOn = HomeOverrideService.isEnabled(ctx),
                 otherDefaultHome = other,
-                competingHomeButtons = competing,
             )
         }
     }
@@ -198,8 +188,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshLauncherStatus()
         val note = when {
             _ui.value.isDefaultHome -> null
-            !launched -> "This TV has no setting for the default home app. Use the Home button option below."
-            else -> "Android didn't switch the home app. On the Shield, use the Home button option below."
+            !launched -> "This TV has no setting for the default home app. Open Calm Beta from Apps."
+            else -> "Android didn't switch the home app. Open Calm Beta from Apps."
         }
         _ui.update { it.copy(defaultLauncherNote = note) }
     }

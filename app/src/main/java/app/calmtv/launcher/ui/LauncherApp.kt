@@ -55,7 +55,6 @@ fun LauncherApp(
     promptText: TextPrompt,
     requestPermission: () -> Unit,
     makeDefault: () -> Unit,
-    openAccessibilitySettings: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Day & night: the evening theme from the chosen hour until 07:00.
@@ -90,7 +89,7 @@ fun LauncherApp(
                 when (ui.screen) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
-                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText)
+                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, promptText)
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }
