@@ -2,6 +2,15 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.29 · Combined playback and home screen controls
+
+- Combine Kodi and Android TV Play Next in one Continue watching row with source icons and progress.
+- Reorder or disable rows and choose 5, 10, 20 or all cards under Themes.
+- Show a moving ambient clock after 2, 5 or 10 minutes of inactivity.
+- Enable Performance mode to reduce motion, artwork memory and background refreshes.
+- Export and restore layout, favourites and filters. Kodi credentials, saved videos and viewing history stay on the device.
+- Check source status, cache size and refresh time, and export a diagnostic report.
+
 ## 0.1.28 · Titles always visible when moving down
 
 - Moving down to a row now scrolls far enough to show the whole focused card (picture, title and info line), not just the picture

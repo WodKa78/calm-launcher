@@ -83,6 +83,10 @@ data class Settings(
     val kodiPort: Int = 8080,
     val kodiUser: String = "kodi",
     val kodiPassword: String = "",
+    val limits: Map<String, Int> = emptyMap(),
+    val unified: Boolean = false,
+    val idleMinutes: Int = 0,
+    val economy: Boolean = false,
 )
 
 fun Settings.kodiConfig() = KodiConfig(kodiHost, kodiPort, kodiUser, kodiPassword)
@@ -101,12 +105,49 @@ class PrefsStore(context: Context) {
         sp.edit().putString(KEY, toJson(next).toString()).apply()
     }
 
+    // Portable preferences only. Never transfer Kodi access, history or executable media links.
+    fun exportSettings(): String = toJson(state.value).apply {
+        listOf("kodiHost","kodiPort","kodiUser","kodiPassword","watchLater","watched").forEach { remove(it) }
+        put("calmBackup", 1)
+    }.toString(2)
+
+    fun restore(raw: String) {
+        val obj = JSONObject(raw)
+        require(obj.getInt("calmBackup") == 1)
+        val expected = JSONObject(exportSettings())
+        for (key in expected.keys()) {
+            val value = obj.get(key)
+            require(expected.get(key).javaClass.isInstance(value))
+            if (value is JSONArray) {
+                require(value.length() <= 1000)
+                for (i in 0 until value.length()) {
+                    if (key == "rows") {
+                        val row = value.getJSONObject(i)
+                        RowSpec.Kind.valueOf(row.getString("kind"))
+                        for (field in listOf("pkg","title","channelKey")) require(row.getString(field).isNotBlank())
+                    } else require(value.get(i) is String)
+                }
+            }
+        }
+        val parsed = fromJson(obj)
+        require(parsed.rows.distinctBy { it.key }.size == parsed.rows.size)
+        require(parsed.favourites.distinct().size == parsed.favourites.size)
+        require(parsed.accent in 0..32 && parsed.nightStartHour in 0..23)
+        update { old -> parsed.copy(kodiHost = old.kodiHost, kodiPort = old.kodiPort,
+            kodiUser = old.kodiUser, kodiPassword = old.kodiPassword,
+            watched = old.watched, watchLater = old.watchLater) }
+    }
+
     private fun load(): Settings {
         val raw = sp.getString(KEY, null) ?: return Settings()
         return runCatching { fromJson(JSONObject(raw)) }.getOrDefault(Settings())
     }
 
     private fun toJson(s: Settings) = JSONObject().apply {
+        put("limits", JSONObject(s.limits))
+        put("unified", s.unified)
+        put("idleMinutes", s.idleMinutes)
+        put("economy", s.economy)
         put("theme", s.theme.name)
         put("accent", s.accent)
         put("clock24", s.clock24)
@@ -152,6 +193,12 @@ class PrefsStore(context: Context) {
     private fun fromJson(o: JSONObject): Settings {
         val d = Settings()
         return Settings(
+            limits = o.optJSONObject("limits")?.let { obj ->
+                obj.keys().asSequence().associateWith { obj.optInt(it) }.filterValues { it in listOf(5,10,20) }
+            }.orEmpty(),
+            unified = o.optBoolean("unified"),
+            idleMinutes = o.optInt("idleMinutes").takeIf { it in listOf(2,5,10) } ?: 0,
+            economy = o.optBoolean("economy"),
             theme = enumOr(o.optString("theme"), d.theme),
             accent = o.optInt("accent", d.accent),
             clock24 = o.optBoolean("clock24", d.clock24),

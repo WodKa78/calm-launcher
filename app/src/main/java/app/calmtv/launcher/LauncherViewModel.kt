@@ -51,7 +51,7 @@ sealed interface Overlay {
     data class RowMenu(val rowKey: String, val program: Program?) : Overlay
 }
 
-data class RowContent(val spec: RowSpec, val programs: List<Program>, val loaded: Boolean)
+data class RowContent(val spec: RowSpec, val programs: List<Program>, val loaded: Boolean, val combined: Boolean = false)
 
 data class UiState(
     val screen: Screen = Screen.HOME,
@@ -78,6 +78,9 @@ data class UiState(
     /** Other launchers whose Home-button accessibility option is on and would catch the key first. */
     val competingHomeButtons: List<String> = emptyList(),
     /** Result of "Test connection" for Kodi: null = not tested, "" = works, else the problem. */
+    val refreshed: Long = 0,
+    val kodiHealth: String = "Idle",
+    val cacheBytes: Long = 0,
     val kodiStatus: String? = null,
     val update: UpdateState = UpdateState.Idle,
     val versionName: String = "",
@@ -126,14 +129,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         // Reload row contents whenever the list of added rows changes.
         viewModelScope.launch {
             prefs.settings
-                .map { listOf(it.rows, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
+                .map { listOf(it.rows, it.limits, it.unified, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
                 .distinctUntilChanged()
                 .collect { refreshRows() }
         }
         // Reload when any app updates its rows (debounced).
         viewModelScope.launch {
             tv.changes().collectLatest {
-                delay(800)
+                delay(if (prefs.settings.value.economy) 5000L else 800L)
                 refreshRows()
                 if (_ui.value.overlay == Overlay.AddRow) refreshAvailable()
             }
@@ -142,7 +145,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 nudgeYouTube(force = true)
-                delay(3 * 60 * 60 * 1000L)
+                delay((if (prefs.settings.value.economy) 12 else 3) * 3600000L)
             }
         }
         reloadApps()
@@ -384,12 +387,44 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setEconomy(enabled: Boolean) {
+        prefs.update { it.copy(economy = enabled) }
+        (getApplication<Application>() as CalmApp).resizeCache(enabled)
+    }
+    fun setAmbient(minutes: Int) = prefs.update { it.copy(idleMinutes = minutes) }
+    fun setLimit(key: String, n: Int) = prefs.update {
+        it.copy(limits = if (n == 0) it.limits - key else it.limits + (key to n))
+    }
+    fun combine(enabled: Boolean) = prefs.update { s ->
+        val next = RowSpec(RowSpec.Kind.PLAY_NEXT, "android", "play_next", "Play Next")
+        val rows = if (enabled) (s.rows + listOf(RowSpec.KODI, next)).distinctBy { it.key } else s.rows
+        s.copy(rows = rows, unified = enabled)
+    }
+    fun exportSettings() = prefs.exportSettings()
+    fun restoreSettings(raw: String) {
+        prefs.restore(raw)
+        setEconomy(prefs.settings.value.economy)
+    }
+    fun measureCache() = viewModelScope.launch {
+        val size = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            getApplication<Application>().cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+        _ui.update { it.copy(cacheBytes = size) }
+    }
+    fun report(): String = with(ui.value) {
+        listOf("Calm Launcher " + versionName, "Android API " + android.os.Build.VERSION.SDK_INT,
+            "TV permission " + hasTvPermission, "Kodi " + kodiHealth,
+            "Last row refresh (epoch ms) " + refreshed, "Cache bytes " + cacheBytes,
+            "Economy " + settings.economy).plus(rows.map { it.spec.kind.name + " cards " + it.programs.size }).joinToString("\n")
+    }
+
     fun refreshRows() {
         rowsJob?.cancel()
         rowsJob = viewModelScope.launch {
-            val specs = prefs.settings.value.rows
+            val settings = prefs.settings.value
+            val specs = settings.rows
             if (specs.isEmpty()) {
-                _ui.update { it.copy(rows = emptyList()) }
+                _ui.update { it.copy(rows = emptyList(), kodiHealth = "Idle", refreshed = 0) }
                 return@launch
             }
             val channels = tv.channels()
@@ -417,7 +452,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 RowContent(spec, shown, loaded = true)
             }
-            _ui.update { it.copy(rows = contents) }
+            val displayed = arrangeRows(contents, settings)
+            val health = when {
+                specs.none { it.kind == RowSpec.Kind.KODI } -> "Idle"
+                kodi.lastError != null -> "Offline or access denied · cached if available"
+                else -> "Connected"
+            }
+            _ui.update { it.copy(rows = displayed, refreshed = System.currentTimeMillis(), kodiHealth = health) }
             if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
                 nudgeYouTube()
                 Packages.SMARTTUBE.forEach { tv.requestPublish(it) }

@@ -1,6 +1,8 @@
 package app.calmtv.launcher
 
 import android.content.BroadcastReceiver
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -25,6 +27,34 @@ import app.calmtv.launcher.ui.LauncherApp
 
 class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
+    var sleeping by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var wakeKey = -1
+    private val idle = Runnable {
+        val state = vm.ui.value
+        if (state.screen == Screen.HOME && state.overlay == null && state.moving == null && hasWindowFocus()) sleeping = true
+    }
+
+    private fun resetIdle() {
+        sleeping = false
+        window.decorView.removeCallbacks(idle)
+        val minutes = vm.ui.value.settings.idleMinutes
+        if (minutes > 0) window.decorView.postDelayed(idle, minutes * 60000L)
+    }
+    override fun onPause() {
+        window.decorView.removeCallbacks(idle)
+        sleeping = false
+        wakeKey = -1
+        super.onPause()
+    }
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!sleeping) resetIdle()
+    }
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (sleeping) { resetIdle(); return true }
+        return super.dispatchTouchEvent(event)
+    }
 
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onPermissionResult() }
@@ -72,6 +102,12 @@ class MainActivity : ComponentActivity() {
      * arrow key was handled. View.playSoundEffect respects the system "Sound effects" setting.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (sleeping) { wakeKey = event.keyCode; resetIdle() }
+        if (event.keyCode == wakeKey) {
+            if (event.action == KeyEvent.ACTION_UP) wakeKey = -1
+            return true
+        }
+        resetIdle()
         val handled = super.dispatchKeyEvent(event)
         if (handled && event.action == KeyEvent.ACTION_DOWN) {
             val sound = when (event.keyCode) {
@@ -88,6 +124,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resetIdle()
         // We're in front: no need for the service to reopen us after an update anymore.
         getSharedPreferences(HomeOverrideService.BOOT_PREFS, MODE_PRIVATE)
             .edit().putBoolean(HomeOverrideService.KEY_RELAUNCH, false).apply()
@@ -97,6 +134,7 @@ class MainActivity : ComponentActivity() {
     /** Pressing Home while already on the launcher returns to the top of the home screen. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        resetIdle()
         if (intent.hasCategory(Intent.CATEGORY_HOME)) vm.goHome()
     }
 

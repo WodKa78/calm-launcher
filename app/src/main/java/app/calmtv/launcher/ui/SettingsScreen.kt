@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +37,9 @@ import app.calmtv.launcher.data.CardSize
 import app.calmtv.launcher.data.UpdateState
 import app.calmtv.launcher.data.ThemeId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 @Composable
 fun SettingsScreen(
@@ -135,6 +140,7 @@ fun SettingsScreen(
         item { RowsSection(ui, vm) }
         item { KodiSection(ui, vm, promptText) }
         item { UpdatesSection(ui, vm) }
+        homeSettings(ui, vm)
     }
 }
 
@@ -442,6 +448,109 @@ private fun KodiSection(ui: UiState, vm: LauncherViewModel, promptText: TextProm
                 "" -> Txt("Connected ✓", size = 13.sp, weight = FontWeight.SemiBold, color = p.accent)
                 else -> Txt(st, size = 12.sp, color = p.text, maxLines = 2)
             }
+        }
+    }
+}
+
+private fun LazyListScope.homeSettings(ui: UiState, vm: LauncherViewModel) {
+    val s = ui.settings
+    item { SectionLabel("Home screen") }
+    item {
+        SettingRow("Combine Continue watching", listOf("Off","On"), if (s.unified) 1 else 0,
+            "Adds Kodi and Play Next. Keep both enabled to combine them.") { vm.combine(it == 1) }
+    }
+    item {
+        val times = listOf(0,2,5,10)
+        SettingRow("Ambient clock", listOf("Off","2m","5m","10m"), times.indexOf(s.idleMinutes),
+            "Press any arrow to wake") { vm.setAmbient(times[it]) }
+    }
+    item {
+        SettingRow("Performance mode", listOf("Off","On"), if (s.economy) 1 else 0,
+            "Less artwork memory, fewer refreshes, reduced motion") { vm.setEconomy(it == 1) }
+    }
+    item { SectionLabel("Home rows · maximum cards") }
+    val rows = s.rows
+    rows.forEachIndexed { index, row ->
+        item(key = "limit-" + row.key) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val limits = listOf(0,5,10,20)
+                SettingRow(row.title, listOf("All","5","10","20"), limits.indexOf(s.limits[row.key] ?: 0)) {
+                    vm.setLimit(row.key, limits[it])
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (index > 0) PillButton("Up", onClick = { vm.moveRow(row.key,-1) })
+                    if (index < rows.lastIndex) PillButton("Down", onClick = { vm.moveRow(row.key,1) })
+                    PillButton("Disable", onClick = { vm.removeRow(row.key) })
+                }
+            }
+        }
+    }
+    item { Txt("Enable rows with Add row on Home. Combined rows use the first source’s limit.", size = 12.sp) }
+    item { SettingsTools(ui, vm) }
+}
+
+@Composable
+private fun SettingsTools(ui: UiState, vm: LauncherViewModel) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun message(text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
+    fun write(uri: android.net.Uri?, data: String) {
+        if (uri == null) return
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { checkNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { it.write(data) } }.isSuccess
+            }
+            message(if (ok) "Saved" else "Could not write file")
+        }
+    }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { write(it, vm.exportSettings()) }
+    val log = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { write(it, vm.report()) }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader().use { reader ->
+                        val result = StringBuilder()
+                        val buffer = CharArray(4096)
+                        while (true) {
+                            val n = reader.read(buffer)
+                            if (n < 0) break
+                            require(result.length + n <= 524288)
+                            result.append(buffer, 0, n)
+                        }
+                        result.toString()
+                    }
+                }.getOrNull()
+            }
+            if (raw == null) message("Cannot read backup")
+            else android.app.AlertDialog.Builder(ctx).setMessage("Replace layout, favourites and filters with this backup?")
+                .setNegativeButton("Cancel", null).setPositiveButton("Restore") { _, _ ->
+                    runCatching { vm.restoreSettings(raw) }.onSuccess { message("Restored") }
+                        .onFailure { message("Invalid Calm backup") }
+                }.show()
+        }
+    }
+    fun pick(action: () -> Unit) {
+        runCatching(action).onFailure { message("Install a system document picker to use files on this TV") }
+    }
+    LaunchedEffect(Unit) { vm.measureCache() }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Settings backup")
+        Txt("Layout, favourites and filters only. Kodi access, history and saved videos stay on this TV.", size = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Export", onClick = { pick { backup.launch("Calm.json") } })
+            PillButton("Restore", onClick = { pick { restore.launch(arrayOf("application/json","text/plain")) } })
+        }
+        SectionLabel("Diagnostics")
+        val last = if (ui.refreshed == 0L) "Never" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(ui.refreshed))
+        Txt("Kodi · " + ui.kodiHealth, size = 13.sp)
+        Txt("TV access · " + (if (ui.hasTvPermission) "Granted" else "Unavailable") +
+            "    Cache · " + android.text.format.Formatter.formatFileSize(ctx,ui.cacheBytes), size = 13.sp)
+        Txt("Rows refreshed · " + last, size = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Refresh", onClick = { vm.refreshRows(); vm.measureCache() })
+            PillButton("Sources", onClick = { vm.openDiagnostics() })
+            PillButton("Export report", onClick = { pick { log.launch("Calm-report.txt") } })
         }
     }
 }
