@@ -161,6 +161,8 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
             }
             else -> Unit
         }
+        PillButton("Rows", onClick = { vm.show(Screen.ROWS) })
+        Spacer(Modifier.width(10.dp))
         PillButton("Themes", onClick = { vm.show(Screen.SETTINGS) }, icon = { PaletteIcon(it, 15.dp) })
         Spacer(Modifier.width(10.dp))
         PillButton("Android settings", onClick = { vm.openAndroidSettings() }, icon = { GearIcon(it, 15.dp) })

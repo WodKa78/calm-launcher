@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, APPS, SETTINGS, DIAGNOSTICS }
+enum class Screen { HOME, APPS, SETTINGS, ROWS, DIAGNOSTICS }
 
 /** Where an app tile lives on the home screen; used for menus and for move mode. */
 enum class Area { FAVOURITES, APPS }
@@ -129,7 +129,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         // Reload row contents whenever the list of added rows changes.
         viewModelScope.launch {
             prefs.settings
-                .map { listOf(it.rows, it.limits, it.unified, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
+                .map { listOf(it.rows, it.unified, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
                 .distinctUntilChanged()
                 .collect { refreshRows() }
         }
@@ -392,9 +392,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         (getApplication<Application>() as CalmApp).resizeCache(enabled)
     }
     fun setAmbient(minutes: Int) = prefs.update { it.copy(idleMinutes = minutes) }
-    fun setLimit(key: String, n: Int) = prefs.update {
-        it.copy(limits = if (n == 0) it.limits - key else it.limits + (key to n))
-    }
     fun combine(enabled: Boolean) = prefs.update { s ->
         val next = RowSpec(RowSpec.Kind.PLAY_NEXT, "android", "play_next", "Play Next")
         val rows = if (enabled) (s.rows + listOf(RowSpec.KODI, next)).distinctBy { it.key } else s.rows

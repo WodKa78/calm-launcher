@@ -83,7 +83,6 @@ data class Settings(
     val kodiPort: Int = 8080,
     val kodiUser: String = "kodi",
     val kodiPassword: String = "",
-    val limits: Map<String, Int> = emptyMap(),
     val unified: Boolean = false,
     val idleMinutes: Int = 0,
     val economy: Boolean = false,
@@ -144,7 +143,6 @@ class PrefsStore(context: Context) {
     }
 
     private fun toJson(s: Settings) = JSONObject().apply {
-        put("limits", JSONObject(s.limits))
         put("unified", s.unified)
         put("idleMinutes", s.idleMinutes)
         put("economy", s.economy)
@@ -193,9 +191,6 @@ class PrefsStore(context: Context) {
     private fun fromJson(o: JSONObject): Settings {
         val d = Settings()
         return Settings(
-            limits = o.optJSONObject("limits")?.let { obj ->
-                obj.keys().asSequence().associateWith { obj.optInt(it) }.filterValues { it in listOf(5,10,20) }
-            }.orEmpty(),
             unified = o.optBoolean("unified"),
             idleMinutes = o.optInt("idleMinutes").takeIf { it in listOf(2,5,10) } ?: 0,
             economy = o.optBoolean("economy"),

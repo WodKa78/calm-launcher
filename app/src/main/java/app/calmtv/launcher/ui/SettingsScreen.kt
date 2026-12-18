@@ -48,6 +48,7 @@ fun SettingsScreen(
     makeDefault: () -> Unit,
     openAccessibilitySettings: () -> Unit,
     promptText: TextPrompt,
+    activateAmbient: () -> Unit,
 ) {
     val p = LocalPalette.current
     val s = ui.settings
@@ -140,7 +141,7 @@ fun SettingsScreen(
         item { RowsSection(ui, vm) }
         item { KodiSection(ui, vm, promptText) }
         item { UpdatesSection(ui, vm) }
-        homeSettings(ui, vm)
+        homeSettings(ui, vm, activateAmbient)
     }
 }
 
@@ -414,7 +415,6 @@ private fun RowsSection(ui: UiState, vm: LauncherViewModel) {
 private fun KodiSection(ui: UiState, vm: LauncherViewModel, promptText: TextPrompt) {
     val s = ui.settings
     val p = LocalPalette.current
-    val hasRow = s.rows.any { it.kind == app.calmtv.launcher.data.RowSpec.Kind.KODI }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Kodi · continue watching", Modifier.padding(top = 8.dp))
         Txt(
@@ -442,7 +442,6 @@ private fun KodiSection(ui: UiState, vm: LauncherViewModel, promptText: TextProm
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton("Test connection", onClick = { vm.testKodi() })
-            PillButton(if (hasRow) "Row added ✓" else "Add row to home screen", onClick = { vm.toggleKodiRow() }, selected = !hasRow)
             when (val st = ui.kodiStatus) {
                 null -> Unit
                 "" -> Txt("Connected ✓", size = 13.sp, weight = FontWeight.SemiBold, color = p.accent)
@@ -452,40 +451,21 @@ private fun KodiSection(ui: UiState, vm: LauncherViewModel, promptText: TextProm
     }
 }
 
-private fun LazyListScope.homeSettings(ui: UiState, vm: LauncherViewModel) {
+private fun LazyListScope.homeSettings(ui: UiState, vm: LauncherViewModel, activateAmbient: () -> Unit) {
     val s = ui.settings
     item { SectionLabel("Home screen") }
     item {
-        SettingRow("Combine Continue watching", listOf("Off","On"), if (s.unified) 1 else 0,
-            "Adds Kodi and Play Next. Keep both enabled to combine them.") { vm.combine(it == 1) }
-    }
-    item {
         val times = listOf(0,2,5,10)
-        SettingRow("Ambient clock", listOf("Off","2m","5m","10m"), times.indexOf(s.idleMinutes),
-            "Press any arrow to wake") { vm.setAmbient(times[it]) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingRow("Ambient clock", listOf("Off","2m","5m","10m"), times.indexOf(s.idleMinutes),
+                "Press any arrow to wake") { vm.setAmbient(times[it]) }
+            PillButton("Activate now", onClick = activateAmbient)
+        }
     }
     item {
         SettingRow("Performance mode", listOf("Off","On"), if (s.economy) 1 else 0,
             "Less artwork memory, fewer refreshes, reduced motion") { vm.setEconomy(it == 1) }
     }
-    item { SectionLabel("Home rows · maximum cards") }
-    val rows = s.rows
-    rows.forEachIndexed { index, row ->
-        item(key = "limit-" + row.key) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val limits = listOf(0,5,10,20)
-                SettingRow(row.title, listOf("All","5","10","20"), limits.indexOf(s.limits[row.key] ?: 0)) {
-                    vm.setLimit(row.key, limits[it])
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (index > 0) PillButton("Up", onClick = { vm.moveRow(row.key,-1) })
-                    if (index < rows.lastIndex) PillButton("Down", onClick = { vm.moveRow(row.key,1) })
-                    PillButton("Disable", onClick = { vm.removeRow(row.key) })
-                }
-            }
-        }
-    }
-    item { Txt("Enable rows with Add row on Home. Combined rows use the first source’s limit.", size = 12.sp) }
     item { SettingsTools(ui, vm) }
 }
 
@@ -551,6 +531,63 @@ private fun SettingsTools(ui: UiState, vm: LauncherViewModel) {
             PillButton("Refresh", onClick = { vm.refreshRows(); vm.measureCache() })
             PillButton("Sources", onClick = { vm.openDiagnostics() })
             PillButton("Export report", onClick = { pick { log.launch("Calm-report.txt") } })
+        }
+    }
+}
+
+@Composable
+fun RowsScreen(ui: UiState, vm: LauncherViewModel) {
+    val s = ui.settings
+    val p = LocalPalette.current
+    val first = remember { FocusRequester() }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(ui.overlay) {
+        if (ui.overlay == null) {
+            state.scrollToItem(0)
+            delay(60)
+            runCatching { first.requestFocus() }
+        }
+    }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().background(p.bg),
+        contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = TopMargin, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt("Rows", size = 24.sp, weight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                PillButton("Choose rows", onClick = { vm.openOverlay(app.calmtv.launcher.Overlay.AddRow) },
+                    focusRequester = first)
+                Spacer(Modifier.width(12.dp))
+                PillButton("Done", onClick = { vm.goHome() })
+            }
+        }
+        item {
+            SettingRow("Combine Continue watching", listOf("Off","On"), if (s.unified) 1 else 0,
+                "Adds Kodi and Play Next. Keep both enabled to combine them.") { vm.combine(it == 1) }
+        }
+        item { SectionLabel("Home screen order") }
+        if (s.rows.isEmpty()) {
+            item { Txt("Choose rows to add videos below your favourites.", size = 14.sp, color = p.muted) }
+        }
+        s.rows.forEachIndexed { index, row ->
+            item(key = row.key) {
+                Row(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(row.title, size = 15.sp, weight = FontWeight.Medium)
+                        ui.appsByPkg[row.pkg]?.let { Txt(it.label, size = 12.sp, color = p.muted) }
+                    }
+                    if (index > 0) PillButton("Up", onClick = { vm.moveRow(row.key, -1) })
+                    if (index < s.rows.lastIndex) PillButton("Down", onClick = { vm.moveRow(row.key, 1) })
+                    PillButton("Remove", onClick = {
+                        vm.removeRow(row.key)
+                    })
+                }
+            }
         }
     }
 }

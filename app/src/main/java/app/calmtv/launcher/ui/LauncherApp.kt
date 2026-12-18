@@ -56,6 +56,8 @@ fun LauncherApp(
     requestPermission: () -> Unit,
     makeDefault: () -> Unit,
     openAccessibilitySettings: () -> Unit,
+    ambientActive: Boolean,
+    activateAmbient: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Day & night: the evening theme from the chosen hour until 07:00.
@@ -90,7 +92,8 @@ fun LauncherApp(
                 when (ui.screen) {
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
-                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText)
+                    Screen.ROWS -> RowsScreen(ui, vm)
+                    Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText, activateAmbient)
                     Screen.DIAGNOSTICS -> DiagnosticsScreen(ui, vm, requestPermission)
                 }
             }
@@ -98,7 +101,7 @@ fun LauncherApp(
                 val name = ui.appsByPkg[m.pkg]?.label ?: m.pkg
                 MoveHint(name, Modifier.align(Alignment.BottomCenter))
             }
-            Ambient(ui)
+            if (ambientActive && ui.overlay == null) Ambient(ui)
             when (val o = ui.overlay) {
                 null -> Unit
                 Overlay.AddRow -> AddRowPanel(ui, vm, requestPermission)
@@ -125,8 +128,6 @@ private fun MoveHint(appName: String, modifier: Modifier) {
 
 @Composable
 private fun Ambient(ui: app.calmtv.launcher.UiState) {
-    val host = androidx.compose.ui.platform.LocalContext.current as? app.calmtv.launcher.MainActivity ?: return
-    if (!host.sleeping || ui.screen != Screen.HOME || ui.overlay != null) return
     val now by produceState(LocalTime.now()) {
         while (true) { value = LocalTime.now(); delay(1000L) }
     }

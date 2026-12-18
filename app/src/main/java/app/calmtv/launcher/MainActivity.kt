@@ -35,6 +35,11 @@ class MainActivity : ComponentActivity() {
         if (state.screen == Screen.HOME && state.overlay == null && state.moving == null && hasWindowFocus()) sleeping = true
     }
 
+    fun activateAmbient() {
+        window.decorView.removeCallbacks(idle)
+        sleeping = true
+    }
+
     private fun resetIdle() {
         sleeping = false
         window.decorView.removeCallbacks(idle)
@@ -77,6 +82,8 @@ class MainActivity : ComponentActivity() {
                 requestPermission = ::requestTvPermission,
                 makeDefault = ::makeDefaultLauncher,
                 openAccessibilitySettings = ::openAccessibilitySettings,
+                ambientActive = sleeping,
+                activateAmbient = ::activateAmbient,
             )
         }
 

@@ -14,9 +14,14 @@ class HomeRowsTest {
         assertEquals(listOf(1L,2L,4L), row.programs.map { it.id })
         assertEquals("movieid:1", row.programs.first().kodiRef)
     }
-    @Test fun limitAndPosition() {
-        val row = arrangeRows(listOf(next,kodi), Settings(unified = true, limits = mapOf(next.spec.key to 1))).single()
-        assertEquals(listOf(video(2)), row.programs)
+    @Test fun reversedOrderKeepsAllEligibleCards() {
+        val row = arrangeRows(listOf(next,kodi), Settings(unified = true)).single()
+        assertEquals(listOf(2L,1L,4L), row.programs.map { it.id })
+    }
+    @Test fun noCardCap() {
+        val many = next.copy(programs = (1L..50L).map { video(it) })
+        assertEquals(50, arrangeRows(listOf(many), Settings()).single().programs.size)
+        assertEquals(51, arrangeRows(listOf(many,kodi), Settings(unified = true)).single().programs.size)
     }
     @Test fun separateAndMissing() {
         assertEquals(listOf(next,kodi), arrangeRows(listOf(next,kodi), Settings()))

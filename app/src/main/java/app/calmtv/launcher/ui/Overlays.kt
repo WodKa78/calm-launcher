@@ -62,9 +62,9 @@ fun AddRowPanel(ui: UiState, vm: LauncherViewModel, requestPermission: () -> Uni
             Modifier.width(400.dp).fillMaxHeight().background(p.surface).padding(horizontal = 28.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Txt("Add a row", size = 22.sp, weight = FontWeight.SemiBold)
+            Txt("Choose rows", size = 22.sp, weight = FontWeight.SemiBold)
             Txt(
-                "Rows that apps on this device publish. Nothing appears on the home screen unless you pick it.",
+                "Press OK to add or remove a row. Press Back when finished.",
                 size = 12.sp,
                 color = p.muted,
                 maxLines = 3,

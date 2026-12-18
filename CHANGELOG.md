@@ -2,6 +2,12 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.30 · Rows menu and ambient preview
+
+- Open Rows beside Themes to choose, reorder and remove home screen rows or combine Kodi with Play Next.
+- Rows show all available cards after filtering. Previous card limits no longer apply.
+- Select Activate now under Themes → Ambient clock to preview the clock even with the timer off. Press an arrow to return without changing the timer.
+
 ## 0.1.29 · Combined playback and home screen controls
 
 - Combine Kodi and Android TV Play Next in one Continue watching row with source icons and progress.
