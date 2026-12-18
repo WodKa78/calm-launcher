@@ -270,7 +270,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
     val source = when {
         row.spec.kind == RowSpec.Kind.PLAY_NEXT -> null
         row.spec.kind == RowSpec.Kind.WATCH_LATER -> null
-        row.spec.kind == RowSpec.Kind.KODI -> "Kodi"
+        row.spec.kind == RowSpec.Kind.KODI -> if (row.combined) null else "Kodi"
         row.spec.pkg in Packages.SMARTTUBE -> "YouTube via SmartTube"
         else -> ui.appsByPkg[row.spec.pkg]?.label
     }
@@ -291,6 +291,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
             ) {
                 Txt(
                     when {
+                        row.combined -> "Nothing to resume. Check Kodi and TV row access in settings."
                         row.spec.kind == RowSpec.Kind.WATCH_LATER -> "Nothing saved yet. Hold OK on a video and choose Watch later."
                         row.spec.kind == RowSpec.Kind.KODI -> "Nothing in progress, or Kodi can't be reached. See Themes → Kodi."
                         isYouTube -> "Waiting for this row's videos."
@@ -311,6 +312,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
                 items(row.programs) { program ->
                     ProgramCard(
                         program,
+                        source = if (row.combined) ui.appsByPkg[program.pkg] else null,
                         onClick = { vm.openProgram(program) },
                         onLongClick = { vm.openOverlay(Overlay.RowMenu(row.spec.key, program)) },
                     )
@@ -322,7 +324,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val d = LocalDims.current
     val p = LocalPalette.current
     val width = if (program.wide) d.cardW else d.cardH
@@ -359,6 +361,12 @@ private fun ProgramCard(program: Program, onClick: () -> Unit, onLongClick: () -
             // the focused card shows at full brightness.
             if (!focused) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.isLight) 0.12f else 0.22f)))
+            }
+            source?.let {
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp)
+                    .background(Color(0xD9000000), RoundedCornerShape(6.dp)).padding(4.dp)) {
+                    AppMark(it.label, it.icon, 22.dp)
+                }
             }
             // Runtime in the corner, like YouTube ("12:34", "1:02:45").
             formatRuntime(program.durationMs)?.let { runtime ->

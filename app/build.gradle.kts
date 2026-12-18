@@ -9,13 +9,13 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.calmtv.launcher"
+        applicationId = "app.calmtv.launcher.beta"
         minSdk = 26          // Android TV 8.0+, home-screen channels API
         targetSdk = 34
         // GitHub builds number themselves; the in-app updater compares this number with the latest release.
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "0.1.$build"
+        versionName = "0.2-beta.$build"
     }
 
     // One permanent key for every build, so updates install over the previous version.
@@ -55,6 +55,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

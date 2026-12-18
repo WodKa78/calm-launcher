@@ -10,7 +10,6 @@
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
     <!-- Lets the launcher install its own updates (Android asks you to allow this once). -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 11 package visibility: which other apps this launcher may see. -->
     <queries>
@@ -46,7 +45,7 @@
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/ic_launcher"
-        android:label="@string/app_name"
+        android:label="Calm Beta"
         android:supportsRtl="true"
         android:theme="@style/Theme.Calm"
         android:usesCleartextTraffic="true">
@@ -81,7 +80,7 @@
         <service
             android:name=".HomeOverrideService"
             android:exported="true"
-            android:label="@string/home_override_label"
+            android:label="Calm Beta Home"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

@@ -74,7 +74,7 @@ fun LauncherApp(
         LocalPalette provides pal,
         // The size setting only changes the favourites row; everything else stays at Medium.
         LocalDims provides dims(CardSize.MEDIUM).copy(favW = dims(ui.settings.cardSize).favW),
-        LocalAnimations provides ui.settings.animations,
+        LocalAnimations provides (s.animations && !s.economy),
     ) {
         // Back: close a panel, then leave All apps / Themes. On the home screen Back does nothing.
         BackHandler(enabled = true) {
@@ -98,6 +98,7 @@ fun LauncherApp(
                 val name = ui.appsByPkg[m.pkg]?.label ?: m.pkg
                 MoveHint(name, Modifier.align(Alignment.BottomCenter))
             }
+            Ambient(ui)
             when (val o = ui.overlay) {
                 null -> Unit
                 Overlay.AddRow -> AddRowPanel(ui, vm, requestPermission)
@@ -119,5 +120,24 @@ private fun MoveHint(appName: String, modifier: Modifier) {
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Txt("Moving $appName · arrows to move · OK when done", size = 13.sp, weight = FontWeight.SemiBold, color = p.onAccent)
+    }
+}
+
+@Composable
+private fun Ambient(ui: app.calmtv.launcher.UiState) {
+    val host = androidx.compose.ui.platform.LocalContext.current as? app.calmtv.launcher.MainActivity ?: return
+    if (!host.sleeping || ui.screen != Screen.HOME || ui.overlay != null) return
+    val now by produceState(LocalTime.now()) {
+        while (true) { value = LocalTime.now(); delay(1000L) }
+    }
+    val points = listOf(Alignment.TopStart, Alignment.BottomEnd, Alignment.TopEnd, Alignment.BottomStart)
+    val format = java.time.format.DateTimeFormatter.ofPattern(if (ui.settings.clock24) "HH:mm" else "h:mm a")
+    val ink = androidx.compose.ui.graphics.Color(0xffacbac9)
+    val wallpaper = androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+        androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color(0xff101d28),
+        androidx.compose.ui.graphics.Color.Black))
+    Box(Modifier.fillMaxSize().background(wallpaper).padding(64.dp),
+        contentAlignment = points[now.minute % points.size]) {
+        Txt(now.format(format), size = 56.sp, color = ink)
     }
 }
