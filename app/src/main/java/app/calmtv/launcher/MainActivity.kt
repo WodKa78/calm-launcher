@@ -25,7 +25,7 @@ import androidx.core.content.ContextCompat
 import app.calmtv.launcher.data.TvRowsRepository
 import app.calmtv.launcher.ui.LauncherApp
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
     var sleeping by androidx.compose.runtime.mutableStateOf(false)
         private set
@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.CHANNEL == "preview" && savedInstanceState == null) vm.show(Screen.STUDIO)
         setContent {
             LauncherApp(
                 vm,
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
 
         // First start: ask once for the permission that lets us read other apps' rows.
         val prefs = getSharedPreferences("calm_launcher_boot", MODE_PRIVATE)
-        if (!prefs.getBoolean("asked_tv_permission", false)) {
+        if (BuildConfig.CHANNEL != "preview" && !prefs.getBoolean("asked_tv_permission", false)) {
             prefs.edit().putBoolean("asked_tv_permission", true).apply()
             requestTvPermission()
         }

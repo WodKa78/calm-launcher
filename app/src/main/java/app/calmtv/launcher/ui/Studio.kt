@@ -93,7 +93,7 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Txt(section, size = 24.sp, weight = FontWeight.SemiBold)
+                Txt(if (vm.access.preview && section == "Studio") "Calm Lab" else section, size = 24.sp, weight = FontWeight.SemiBold)
                 Txt(if (!ui.pro) "Free" else if (vm.access.preview) "Premium preview" else "Premium", size = 13.sp)
                 Spacer(Modifier.weight(1f))
                 PillButton(if (section == "Studio" || profiles) "Done" else "Back", {

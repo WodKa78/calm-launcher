@@ -1,6 +1,6 @@
 # Calm Preview
 
-Install the signed Calm-Premium-Preview.apk from the private workflow alongside your existing launcher. Open Calm Preview from Apps and leave your current default launcher in place. The preview uses its own app storage. It omits the Shield accessibility service and APK installer. The direct edition retains both.
+Install the signed Calm-Premium-Preview.apk from the private workflow alongside your existing launcher. Open Calm Lab from Apps and leave your current default launcher in place. The Lab package starts with separate settings. It opens in Premium Studio. Use Done for the test home screen and Settings → Row diagnostics to request TV access. The preview uses its own app storage. It omits the Shield accessibility service and APK installer. The direct edition retains both.
 
 ## A first test on Shield
 

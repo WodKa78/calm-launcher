@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "app.calmtv.launcher"
-        if (channel == "preview") applicationIdSuffix = ".preview"
+        if (channel == "preview") applicationId = "app.calmtv.lab"
         buildConfigField("String", "CHANNEL", "\"$channel\"")
         val licenceKey = providers.gradleProperty("licencePublicKey").orElse("").get()
         require(licenceKey.matches(Regex("[A-Za-z0-9+/=]*")))
@@ -55,6 +55,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    if (channel == "preview") sourceSets["main"].java.srcDir("src/preview/java")
     if (channel != "direct") sourceSets["main"].manifest.srcFile("src/$channel/AndroidManifest.xml")
     sourceSets["main"].java.srcDir(if (channel == "play") "src/play/java" else "src/nonplay/java")
     lint {

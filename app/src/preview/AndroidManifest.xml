@@ -25,10 +25,6 @@
         <intent>
             <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
         </intent>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.HOME" />
-        </intent>
         <package android:name="com.google.android.youtube.tv" />
         <package android:name="io.gh.reisxd.tizentube.cobalt" />
         <package android:name="org.xbmc.kodi" />
@@ -46,21 +42,20 @@
         android:allowBackup="false"
         android:banner="@drawable/preview_banner"
         android:icon="@drawable/preview_icon"
-        android:label="Calm Preview"
+        android:label="Calm Lab"
         android:supportsRtl="true"
         android:theme="@style/Theme.Calm"
         android:usesCleartextTraffic="true">
 
         <activity
-            android:name=".MainActivity"
-            android:clearTaskOnLaunch="true"
+            android:name="app.calmtv.launcher.LabActivity"
+            android:taskAffinity="app.calmtv.lab"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
             android:excludeFromRecents="false"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:resumeWhilePausing="true"
+            android:launchMode="singleTop"
             android:screenOrientation="landscape"
-            android:stateNotNeeded="true">
+            >
 
             <!-- Stay out of the stable Shield service’s HOME package list. -->
             <intent-filter>

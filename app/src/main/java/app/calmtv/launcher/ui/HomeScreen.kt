@@ -187,7 +187,8 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
     ) {
         Txt(time, size = 26.sp, weight = FontWeight.SemiBold)
         Spacer(Modifier.width(12.dp))
-        Txt(date, size = 13.sp, color = p.muted)
+        if (vm.access.preview) Txt("CALM LAB",size=14.sp,color=p.accent,weight=FontWeight.Bold)
+        else Txt(date, size = 13.sp, color = p.muted)
         Spacer(Modifier.weight(1f))
         when (val u = ui.update) {
             is UpdateState.Available -> {

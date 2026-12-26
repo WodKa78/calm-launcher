@@ -177,6 +177,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     // ---- default launcher -------------------------------------------------------------------
 
     fun refreshLauncherStatus() {
+        if (BuildConfig.CHANNEL == "preview") return
         val ctx = getApplication<Application>()
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val pm = ctx.packageManager
