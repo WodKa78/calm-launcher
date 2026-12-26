@@ -70,21 +70,24 @@ jobs:
           adb shell input keyevent 82
           adb install -g app/build/outputs/apk/debug/app-debug.apk
           adb install Calm-Premium-Preview.apk
+          adb shell cmd package set-home-activity app.calmtv.launcher/app.calmtv.launcher.MainActivity
+          adb shell am start -W -n app.calmtv.launcher/app.calmtv.launcher.MainActivity
+          sleep 4
           adb shell settings put secure enabled_accessibility_services app.calmtv.launcher/app.calmtv.launcher.HomeOverrideService
           adb shell settings put secure accessibility_enabled 1
           sleep 5
           adb shell dumpsys accessibility | grep HomeOverrideService
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.calmtv.lab
           sleep 8
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity.*app.calmtv.lab/'
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'
           adb shell uiautomator dump /sdcard/lab.xml
           adb shell cat /sdcard/lab.xml | grep -q 'Calm Lab'
           adb shell input keyevent 4
           sleep 4
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity.*app.calmtv.lab/'
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'
           adb shell input keyevent 3
           sleep 4
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity.*app.calmtv.launcher/'
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.launcher/'
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.calmtv.lab
           sleep 5
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity.*app.calmtv.lab/'
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'
