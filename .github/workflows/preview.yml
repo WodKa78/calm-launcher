@@ -49,6 +49,8 @@ jobs:
           ./gradlew --no-daemon -Pchannel=play compileReleaseKotlin
           ./gradlew --no-daemon -Pchannel=direct compileReleaseKotlin
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Test Lab beside the direct launcher on a disposable Android 11 emulator
         timeout-minutes: 14
         run: |
