@@ -48,11 +48,13 @@ jobs:
         run: |
           ./gradlew --no-daemon -Pchannel=play compileReleaseKotlin
           ./gradlew --no-daemon -Pchannel=direct compileReleaseKotlin
+      - uses: android-actions/setup-android@v3
       - name: Test Lab beside the direct launcher on a disposable Android 11 emulator
         timeout-minutes: 14
         run: |
           set -eu
           ./gradlew --no-daemon -Pchannel=direct assembleDebug
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "emulator" "system-images;android-30;google_apis;x86_64"
           echo no | avdmanager create avd -n calmtest -k "system-images;android-30;google_apis;x86_64" --force
           sudo chown "$(whoami)" /dev/kvm
