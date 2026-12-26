@@ -29,7 +29,7 @@ internal fun suggestions(rows: List<RowContent>, settings: Settings): List<RowCo
     if (!p.smart && p.customRow.isBlank()) return emptyList()
     val all = rows.flatMap { it.programs }.distinctBy { it.externalId ?: it.pkg + "|" + (it.kodiRef ?: it.intentUri ?: it.title) }
         .filter { item ->
-            val key = item.intentUri?.let { Starter.youtubeVideoId(it) }?.let { "yt:$it" } ?: "${item.pkg}:${item.intentUri ?: item.title}"
+            val key = item.intentUri?.takeIf { item.pkg in Packages.YOUTUBE_SOURCES }?.let { Starter.youtubeVideoId(it) }?.let { "yt:$it" } ?: "${item.pkg}:${item.intentUri ?: item.title}"
             key !in settings.completed && (item.durationMs <= 0L || item.positionMs < item.durationMs)
         }
     val result = mutableListOf<RowContent>()

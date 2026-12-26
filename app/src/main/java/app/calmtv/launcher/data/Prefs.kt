@@ -114,7 +114,7 @@ class PrefsStore(context: Context) {
     }
     fun names() = listOf("Home") + sp.all.keys.filter { it.startsWith("profile.") }
         .map { it.removePrefix("profile.") }.sorted() + "Guest"
-    fun protected(name: String) = sp.contains("pin.$name")
+    fun hasPin(name: String) = sp.contains("pin.$name")
     fun pin(pin: String) {
         require(pin.isEmpty() || pin.matches(Regex("[0-9]{4,8}")))
         sp.edit().apply {
@@ -125,7 +125,7 @@ class PrefsStore(context: Context) {
     private var until = 0L
     @Synchronized fun verify(pin: String, name: String = active): Boolean {
         if (name.isBlank() || name.length > 30 || name.any { it.isISOControl() }) return false
-        if (protected(name)) {
+        if (hasPin(name)) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (now < until) return false
             if (runCatching { Vault.open(sp.getString("pin.$name","").orEmpty(),"pin.$name") }.getOrNull() != pin) {

@@ -647,7 +647,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun profiles() = prefs.names()
-    fun locked(name: String) = prefs.protected(name)
+    fun locked(name: String) = prefs.hasPin(name)
     fun lock(pin: String) = prefs.pin(pin)
     fun select(name: String, pin: String): Boolean {
         if (!access.active || !prefs.select(name,pin)) return false

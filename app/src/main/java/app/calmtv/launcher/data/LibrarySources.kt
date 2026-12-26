@@ -1,5 +1,6 @@
 package app.calmtv.launcher.data
 
+import app.calmtv.launcher.RowContent
 import android.content.Context
 import android.net.Uri
 import org.json.JSONObject

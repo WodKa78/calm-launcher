@@ -74,11 +74,15 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     val groups = ui.orderedApps.filter { it.pkg in design.folders }.groupBy { design.folders.getValue(it.pkg) }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
     val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) } ?: ALL_APPS_KEY
+    var restore by remember(ui.focusHomeToken) { mutableStateOf<FocusRequester?>(null) }
 
     // Put focus on the first tile at start, after returning home and after closing a panel.
     LaunchedEffect(ui.focusHomeToken, ui.overlay == null, ui.apps.isNotEmpty()) {
         if (ui.overlay == null && ui.moving == null && firstKey != null) {
             delay(60)
+            val previous = restore
+            restore = null
+            if (previous != null && runCatching { previous.requestFocus() }.isSuccess) return@LaunchedEffect
             runCatching { requesters.getOrPut(firstKey) { FocusRequester() }.requestFocus() }
         }
     }
@@ -119,7 +123,7 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
                 }
             }
         }
-        items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) }
+        items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) { restore = it } }
         item(key = "add") {
             Box(Modifier.padding(start = SideMargin, top = 4.dp)) {
                 FocusCard(
@@ -287,7 +291,7 @@ fun SmallAppTile(
 }
 
 @Composable
-private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
+private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel, rememberFocus: (FocusRequester) -> Unit) {
     val p = LocalPalette.current
     val isYouTube = row.spec.pkg in Packages.YOUTUBE_SOURCES
     val source = when {
@@ -333,11 +337,12 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(LocalPersonal.current.spacing.dp),
             ) {
                 items(row.programs) { program ->
+                    val handle = remember { FocusRequester() }
                     ProgramCard(
-                        program,
+                        program, handle,
                         source = if (row.combined) ui.appsByPkg[program.pkg] else null,
                         onClick = { vm.openProgram(program) },
-                        onLongClick = { vm.openOverlay(Overlay.RowMenu(row.spec.key, program)) },
+                        onLongClick = { rememberFocus(handle); vm.openOverlay(Overlay.RowMenu(row.spec.key, program)) },
                     )
                 }
             }
@@ -347,7 +352,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ProgramCard(program: Program, handle: FocusRequester, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val d = LocalDims.current
     val p = LocalPalette.current
     val design = LocalPersonal.current
@@ -371,6 +376,7 @@ private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppIn
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier.size(width, height),
+            focusRequester = handle,
             shape = RoundedCornerShape(design.radius.dp),
             background = p.surface2,
             onFocusChange = { focused = it },

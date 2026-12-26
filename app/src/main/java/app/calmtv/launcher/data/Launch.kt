@@ -3,7 +3,6 @@ package app.calmtv.launcher.data
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
@@ -40,7 +39,7 @@ class Starter(private val context: Context, private val apps: AppRepository) {
             } else {
                 apps.launchIntent(Packages.TIZENTUBE)
             }
-            if (tizen != null && start(tizen)) return true
+            if (tizen != null && start(tizen)) return id != null
         }
         if (raw != null) {
             val parsed = runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME) }.getOrNull()
@@ -50,7 +49,8 @@ class Starter(private val context: Context, private val apps: AppRepository) {
                 if (start(parsed)) return true
             }
         }
-        return app(p.pkg)
+        app(p.pkg)
+        return false
     }
 
     /** Same card, opened in the official YouTube app (also for cards that came from SmartTube). */

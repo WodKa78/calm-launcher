@@ -15,6 +15,9 @@ android {
         applicationId = "app.calmtv.launcher"
         if (channel == "preview") applicationIdSuffix = ".preview"
         buildConfigField("String", "CHANNEL", "\"$channel\"")
+        val licenceKey = providers.gradleProperty("licencePublicKey").orElse("").get()
+        require(licenceKey.matches(Regex("[A-Za-z0-9+/=]*")))
+        buildConfigField("String", "LICENCE_KEY", "\"$licenceKey\"")
         minSdk = 26          // Android TV 8.0+, home-screen channels API
         targetSdk = 34
         // GitHub builds number themselves; the in-app updater compares this number with the latest release.
@@ -53,6 +56,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     if (channel != "direct") sourceSets["main"].manifest.srcFile("src/$channel/AndroidManifest.xml")
+    sourceSets["main"].java.srcDir(if (channel == "play") "src/play/java" else "src/nonplay/java")
     lint {
         // Lint warnings shouldn't block a personal sideload build.
         checkReleaseBuilds = false
@@ -61,6 +65,7 @@ android {
 }
 
 dependencies {
+    if (channel == "play") implementation("com.android.billingclient:billing:8.0.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
