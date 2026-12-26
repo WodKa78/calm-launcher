@@ -110,6 +110,7 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
             }
         } else when (section) {
             "Studio" -> {
+                if (BuildConfig.CHANNEL == "play") item { PurchasePanel(vm) }
                 listOf("Profiles","Theme Studio","Ambient+","Filters","Media hub","Apps","Phone setup","Backups").chunked(2).forEach { group ->
                     item { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         group.forEach { name ->
@@ -133,6 +134,9 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
                         } else change()
                     })
                 } }
+                if (s.profile != "Guest") item {
+                    Switch("Simple Home · favourites only",p.simple) { v -> vm.personal { it.copy(simple=v) } }
+                }
                 vm.profiles().forEach { name -> item { PillButton(name + if (vm.locked(name)) " · PIN" else "",
                     { if (s.profile != name) select(name) },selected = name == s.profile) } }
             }
@@ -185,6 +189,28 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
                     PillButton("Save look", { ask("Name","") { n -> if(n.isNotBlank() && p.start.isNotBlank())
                         vm.personal { it.copy(presets=it.presets + (n to listOf(p.start,p.end,p.tint).joinToString(","))) } } })
                     PillButton("Use scheduled themes", { vm.personal { it.copy(start="",end="",tint="") } })
+                } }
+                if (p.photos.isNotEmpty()) item {
+                    PillButton("Match first Ambient photo", { scope.launch {
+                        val colors = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val request = coil.request.ImageRequest.Builder(ctx).data(Uri.parse(p.photos.first()))
+                                    .size(96,96).allowHardware(false).build()
+                                val image = coil.Coil.imageLoader(ctx).execute(request).drawable as android.graphics.drawable.BitmapDrawable
+                                val swatches = androidx.palette.graphics.Palette.from(image.bitmap).generate()
+                                val main = swatches.getDominantColor(0xFF364550.toInt())
+                                val bright = swatches.getVibrantColor(swatches.getMutedColor(0xFF92A598.toInt()))
+                                val accent = swatches.getLightVibrantColor(0xFFECEADC.toInt())
+                                listOf(main,bright,accent).map { "%06X".format(it and 0xffffff) }
+                            }.getOrNull()
+                        }
+                        if (colors == null) toast("Could not read photo")
+                        else if (vm.ui.value.settings.profile == s.profile)
+                            vm.personal { it.copy(start=colors[0],end=colors[1],tint=colors[2]) }
+                    } })
+                }
+                item { Choice("Gradient",listOf("Soft","Across","Down","Diagonal"),p.direction) { i ->
+                    vm.personal { it.copy(direction=i) }
                 } }
                 item { Choice("Media card size",listOf("80%","100%","120%"),listOf(80,100,120).indexOf(p.scale)) { i ->
                     vm.personal { it.copy(scale=listOf(80,100,120)[i]) }

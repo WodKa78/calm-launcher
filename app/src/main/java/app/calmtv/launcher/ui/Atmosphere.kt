@@ -49,7 +49,7 @@ internal fun Personal.paint(base:Palette): Palette {
     if (listOf(start,end,tint).any { !it.matches(Regex("[a-fA-F0-9]{6}")) }) return base
     fun rgb(text:String)=Color(android.graphics.Color.parseColor("#$text"))
     return palette(app.calmtv.launcher.data.ThemeId.OLED,0).copy(glow=listOf(rgb(start),rgb(end)),
-        ring=rgb(tint),accent=rgb(tint))
+        ring=rgb(tint),accent=rgb(tint),direction=direction)
 }
 
 @Composable internal fun PhotoLayer(uri:String, dim:Int, fade:Boolean) {

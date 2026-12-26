@@ -113,7 +113,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val access = Premium(app)
     private val libraries = LibrarySources(app)
     private val folders = app.getSharedPreferences("backups",0)
-    private val prefs = PrefsStore(app)
+    private val prefs = PrefsStore(app, access.active)
     private val appsRepo = AppRepository(app)
     private val tv = TvRowsRepository(app)
     private val starter = Starter(app, appsRepo)
@@ -430,6 +430,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             val settings = prefs.settings.value
             val specs = settings.rows
             val enabled = sources.filter { access.active && libraries.configured(settings.profile,it.name) }
+            if (enabled.isEmpty()) _ui.update { it.copy(sourceStatus=emptyMap()) }
             val pending = enabled.map { src -> async {
                 src.name to runCatching { libraries.read(settings.profile,src) }
             } }
@@ -483,7 +484,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                     name to (response.getOrNull()?.let { rows -> "${rows.sumOf { it.programs.size }} items" } ?: "Check connection or sign-in")
                 }
                 val core = _ui.value.rows.filterNot { it.spec.pkg == "calm.smart" }
-                _ui.update { it.copy(sourceStatus=status, rows=core+extra+suggestions(core+extra,settings)) }
+                _ui.update { if (it.settings.profile != settings.profile || !it.pro) it else
+                    it.copy(sourceStatus=status, rows=core+extra+suggestions(core+extra,settings)) }
             }
             if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
                 nudgeYouTube()
@@ -651,6 +653,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun lock(pin: String) = prefs.pin(pin)
     fun select(name: String, pin: String): Boolean {
         if (!access.active || !prefs.select(name,pin)) return false
+        if (!prefs.settings.value.favouritesInitialised && ui.value.apps.isNotEmpty()) {
+            prefs.update { it.copy(favourites = ui.value.apps.take(6).map { app -> app.pkg }, favouritesInitialised = true) }
+        }
         rowsJob?.cancel()
         _ui.update { it.copy(settings = prefs.settings.value, rows = emptyList(), overlay = null,
             showHidden = false, moving = null, screen = Screen.HOME, kodiStatus = null, sourceStatus = emptyMap(), backupStatus="",

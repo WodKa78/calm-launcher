@@ -58,6 +58,7 @@ fun SettingsScreen(
 ) {
     val p = LocalPalette.current
     val s = ui.settings
+    var page by remember { mutableStateOf("General") }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(60)
@@ -84,8 +85,15 @@ fun SettingsScreen(
             if(ui.pro) PillButton("Profiles · "+s.profile,{vm.show(app.calmtv.launcher.Screen.PROFILES)})
             Txt("Calm "+ui.versionName,Modifier.align(Alignment.CenterVertically),size=12.sp)
         } }
-        item { SectionLabel("General") }
-        item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                listOf("General","Home & backup","Media","Device").forEach { label ->
+                    PillButton(label,{ page=label },selected=label==page)
+                }
+            }
+        }
+        when(page) {
+        "General" ->
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -103,10 +111,16 @@ fun SettingsScreen(
             }
         }
 
-        item { RowsSection(ui, vm) }
-        item { KodiSection(ui, vm, promptText) }
-        if (app.calmtv.launcher.BuildConfig.CHANNEL == "direct") item { UpdatesSection(ui, vm) }
-        homeSettings(ui, vm, activateAmbient)
+        "Media" -> {
+            item { RowsSection(ui, vm) }
+            item { KodiSection(ui, vm, promptText) }
+        }
+        "Device" -> {
+            item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
+            if (app.calmtv.launcher.BuildConfig.CHANNEL == "direct") item { UpdatesSection(ui, vm) }
+        }
+        else -> homeSettings(ui, vm, activateAmbient)
+        }
     }
 }
 

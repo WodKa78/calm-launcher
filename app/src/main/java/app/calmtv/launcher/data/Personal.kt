@@ -14,7 +14,8 @@ data class Personal(
     val folders: Map<String,String> = emptyMap(), val icons: Map<String,String> = emptyMap(),
     val customRow: String = "", val widget: String = "", val weather: String = "",
     val solar: Boolean = false, val style: Int = 0, val fade: Boolean = true,
-    val mute: Map<String,Long> = emptyMap(), val presets: Map<String,String> = emptyMap()
+    val mute: Map<String,Long> = emptyMap(), val presets: Map<String,String> = emptyMap(),
+    val direction: Int = 0, val simple: Boolean = false
 ) {
     fun json(portable: Boolean = false) = JSONObject().apply {
         put("keywords", keywords); put("priority",priority); put("minimum",minimum)
@@ -24,7 +25,9 @@ data class Personal(
         put("scale",scale); put("radius",radius); put("spacing",spacing); put("folders",JSONObject(folders))
         put("customRow",customRow); put("style",style); put("fade",fade); put("solar",solar)
         put("presets",JSONObject(presets))
+        put("direction",direction)
         if (!portable) {
+            put("simple",simple)
             put("photos",org.json.JSONArray(photos)); put("icons",JSONObject(icons))
             put("mute",JSONObject(mute)); put("weather",weather); put("widget",widget)
         }
@@ -44,7 +47,8 @@ data class Personal(
                 o.optInt("scale",100).coerceIn(70,140),o.optInt("radius",10).coerceIn(0,32),o.optInt("spacing",16).coerceIn(8,36),
                 map("folders"),map("icons").filterValues { it.startsWith("content://") },o.optString("customRow"),
                 o.optString("widget"),o.optString("weather"),o.optBoolean("solar"),o.optInt("style").coerceIn(0,2),
-                o.optBoolean("fade",true),map("mute").mapValues { it.value.toLongOrNull() ?: 0L },map("presets"))
+                o.optBoolean("fade",true),map("mute").mapValues { it.value.toLongOrNull() ?: 0L },map("presets"),
+                o.optInt("direction").coerceIn(0,3),o.optBoolean("simple"))
         }
     }
 }

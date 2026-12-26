@@ -73,6 +73,24 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     val design = LocalPersonal.current
     val groups = ui.orderedApps.filter { it.pkg in design.folders }.groupBy { design.folders.getValue(it.pkg) }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
+    if (design.simple) {
+        val switcher = remember { FocusRequester() }
+        LaunchedEffect(ui.focusHomeToken) { delay(60); runCatching { switcher.requestFocus() } }
+        Column(Modifier.fillMaxSize().padding(top=TopMargin),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+            PillButton("Profiles · " + ui.settings.profile,{vm.show(Screen.PROFILES)},
+                Modifier.padding(start=SideMargin),focusRequester=switcher)
+            SectionLabel("Favourites",Modifier.padding(horizontal=SideMargin))
+            if (favs.isEmpty()) Txt("Turn off Simple Home in Profiles to add favourites.",Modifier.padding(start=SideMargin))
+            LazyRow(contentPadding=PaddingValues(horizontal=SideMargin,vertical=16.dp),
+                horizontalArrangement=Arrangement.spacedBy(design.spacing.dp)) {
+                items(favs,key={it.pkg}) { app ->
+                    AppBannerTile(app=app, modifier=Modifier.width(170.dp), onClick={ vm.launchApp(app.pkg) },
+                        onLongClick={},focusRequester=null)
+                }
+            }
+        }
+        return
+    }
     val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) } ?: ALL_APPS_KEY
     var restore by remember(ui.focusHomeToken) { mutableStateOf<FocusRequester?>(null) }
 

@@ -100,9 +100,9 @@ data class Settings(
 fun Settings.kodiConfig() = KodiConfig(kodiHost, kodiPort, kodiUser, kodiPassword)
 
 /** Settings in one small JSON blob in SharedPreferences. No database, no extra libraries. */
-class PrefsStore(context: Context) {
+class PrefsStore(context: Context, profilesEnabled: Boolean = false) {
     private val sp = context.getSharedPreferences("calm_launcher", Context.MODE_PRIVATE)
-    private var active = "Home"
+    private var active = if (profilesEnabled && sp.contains("pin.Home")) "Guest" else "Home"
     private val slot get() = if (active == "Home") KEY else "profile.$active"
     private val state = MutableStateFlow(load())
     val settings: StateFlow<Settings> = state
@@ -133,7 +133,7 @@ class PrefsStore(context: Context) {
                 return false
             }
         }
-        failures = 0
+        if (hasPin(name)) failures = 0
         return true
     }
     @Synchronized fun select(name: String, pin: String): Boolean {
