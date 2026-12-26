@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +38,7 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
     val p = s.personal
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
+    val folder = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var section by remember { mutableStateOf(if (profiles) "Profiles" else "Studio") }
     fun toast(msg: String) = Toast.makeText(ctx,msg,Toast.LENGTH_LONG).show()
@@ -96,6 +98,8 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
                 Spacer(Modifier.weight(1f))
                 PillButton(if (section == "Studio" || profiles) "Done" else "Back", {
                     if (section == "Studio" || profiles) vm.goHome() else section = "Studio"
+                },modifier = Modifier.focusProperties {
+                    if (ui.pro && section == "Ambient+") down = folder
                 },focusRequester = first)
             }
         }
@@ -226,8 +230,9 @@ internal fun Studio(ui: UiState, vm: LauncherViewModel, prompt: TextPrompt, prof
             "Ambient+" -> {
                 item { Txt("Choose local photos or a NAS folder exposed by the Android document picker.",size=13.sp) }
                 item { Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    PillButton("Folder",{ pick { folderPicker.launch(null) } },
+                        modifier=Modifier.focusProperties { up = first },focusRequester=folder)
                     PillButton("Photos · " + p.photos.size,{ pick { picker.launch(arrayOf("image/*")) } })
-                    PillButton("Folder",{ pick { folderPicker.launch(null) } })
                     PillButton("Clear",{ vm.personal { it.copy(photos=emptyList(),wallpaper=false) } })
                     PillButton("Preview",{ (ctx as? MainActivity)?.activateAmbient() })
                 } }

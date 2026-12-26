@@ -116,7 +116,10 @@ fun SettingsScreen(
             item { KodiSection(ui, vm, promptText) }
         }
         "Device" -> {
-            item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
+            if (vm.access.preview) item {
+                Txt("Calm Preview runs as a TV app. Home returns to your usual launcher. Open Calm Preview from Apps to resume testing.",
+                    size=14.sp,maxLines=4)
+            } else item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
             if (app.calmtv.launcher.BuildConfig.CHANNEL == "direct") item { UpdatesSection(ui, vm) }
         }
         else -> homeSettings(ui, vm, activateAmbient)
