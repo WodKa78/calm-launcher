@@ -267,6 +267,11 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
                 add("Watch later" to { vm.saveForLater(program) })
             }
             if (program.pkg in Packages.YOUTUBE_SOURCES) {
+                add("Mark completed" to { vm.complete(program) })
+                if (ui.pro) program.channel?.let { ch -> add("Mute for 7 days" to {
+                    vm.personal { it.copy(mute = it.mute + (ch to (System.currentTimeMillis() + 604800000L))) }
+                    vm.closeOverlay()
+                }) }
                 if (ui.tizenTubeInstalled) add("Open in TizenTube" to { vm.openProgramInTizenTube(program) })
                 add("Open in YouTube" to { vm.openProgramInYouTube(program) })
                 program.channel?.let { ch -> add("Don't show $ch" to { vm.hideChannel(ch) }) }
@@ -274,7 +279,7 @@ fun RowMenu(overlay: Overlay.RowMenu, ui: UiState, vm: LauncherViewModel) {
         }
         if (i > 0) add("Move row up" to { vm.moveRow(overlay.rowKey, -1) })
         if (i in 0 until ui.settings.rows.lastIndex) add("Move row down" to { vm.moveRow(overlay.rowKey, +1) })
-        add("Remove row" to { vm.removeRow(overlay.rowKey) })
+        if (spec != null) add("Remove row" to { vm.removeRow(overlay.rowKey) })
     }
     ActionMenu(spec?.title ?: "Row", actions)
 }

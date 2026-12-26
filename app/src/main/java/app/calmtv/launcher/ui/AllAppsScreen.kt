@@ -127,7 +127,10 @@ fun AppBannerTile(
         background = if (moving) p.accent else p.surface,
         focusRequester = focusRequester,
     ) { _ ->
-        if (app.banner != null && !moving) {
+        val custom=LocalPersonal.current.icons[app.pkg]
+        if (custom != null && !moving) {
+            coil.compose.AsyncImage(android.net.Uri.parse(custom),app.label,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        } else if (app.banner != null && !moving) {
             Image(app.banner, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Column(

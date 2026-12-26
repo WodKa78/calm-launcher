@@ -31,16 +31,20 @@ class KodiClient(context: Context) {
     @Volatile var lastError: String? = null
         private set
 
+    private fun cacheKey(cfg: KodiConfig) = JSONArray(listOf(cfg.host,cfg.port,cfg.user)).toString()
+    fun cached(cfg: KodiConfig) = cache.getString(cacheKey(cfg), null)?.let {
+        runCatching { parse(JSONArray(it), cfg) }.getOrNull()
+    }.orEmpty()
     suspend fun continueWatching(cfg: KodiConfig): List<Program> = withContext(Dispatchers.IO) {
         val fresh = runCatching { fetch(cfg) }
             .onSuccess { lastError = null }
             .onFailure { lastError = it.message ?: it.javaClass.simpleName }
             .getOrNull()
         if (fresh != null) {
-            cache.edit().putString("items", fresh.toString()).apply()
+            cache.edit().remove("items").putString(cacheKey(cfg), fresh.toString()).apply()
             parse(fresh, cfg)
         } else {
-            cache.getString("items", null)?.let { runCatching { parse(JSONArray(it), cfg) }.getOrNull() } ?: emptyList()
+            cached(cfg)
         }
     }
 
@@ -69,12 +73,12 @@ class KodiClient(context: Context) {
         val movies = call(
             cfg, "VideoLibrary.GetMovies",
             JSONObject().put("filter", inProgress).put("sort", sort).put("limits", limits)
-                .put("properties", JSONArray(listOf("title", "year", "art", "resume", "lastplayed"))),
+                .put("properties", JSONArray(listOf("title", "year", "art", "resume", "lastplayed", "uniqueid"))),
         ).optJSONArray("movies") ?: JSONArray()
         val episodes = call(
             cfg, "VideoLibrary.GetEpisodes",
             JSONObject().put("filter", inProgress).put("sort", sort).put("limits", limits)
-                .put("properties", JSONArray(listOf("title", "showtitle", "season", "episode", "art", "resume", "lastplayed"))),
+                .put("properties", JSONArray(listOf("title", "showtitle", "season", "episode", "art", "resume", "lastplayed", "uniqueid"))),
         ).optJSONArray("episodes") ?: JSONArray()
 
         // One list, most recently played first.
@@ -112,6 +116,9 @@ class KodiClient(context: Context) {
             durationMs = ((resume?.optDouble("total") ?: 0.0) * 1000).toLong(),
             positionMs = ((resume?.optDouble("position") ?: 0.0) * 1000).toLong(),
             kodiRef = "$kind:$id",
+            engaged = runCatching { java.time.LocalDateTime.parse(o.getString("lastplayed").replace(' ','T'))
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrDefault(0L),
+            externalId = o.optJSONObject("uniqueid")?.optString("imdb")?.takeIf { it.matches(Regex("tt[0-9]{7,10}")) },
         )
     }
 
@@ -129,6 +136,7 @@ class KodiClient(context: Context) {
 
     private fun call(cfg: KodiConfig, method: String, params: JSONObject): JSONObject {
         val conn = URL("http://${cfg.host}:${cfg.port}/jsonrpc").openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = false
         try {
             conn.requestMethod = "POST"
             conn.doOutput = true

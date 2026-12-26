@@ -1,0 +1,50 @@
+name: Private Premium preview
+on:
+  push:
+    branches: [private/premium-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: calm-preview
+  cancel-in-progress: true
+jobs:
+  test:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile and run tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -Pchannel=preview testReleaseUnitTest
+      - name: Package preview
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/preview.p12"
+            export SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/preview.p12"
+          fi
+          unset KEYSTORE
+          ./gradlew --no-daemon -Pchannel=preview assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Calm-Premium-Preview.apk
+          sha256sum Calm-Premium-Preview.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs Calm-Premium-Preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calm-Premium-Preview
+          path: Calm-Premium-Preview.apk
+          retention-days: 14
+      - name: Check store and standard builds
+        run: |
+          ./gradlew --no-daemon -Pchannel=play compileReleaseKotlin
+          ./gradlew --no-daemon -Pchannel=direct compileReleaseKotlin

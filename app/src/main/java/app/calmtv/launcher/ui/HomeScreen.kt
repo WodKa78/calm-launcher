@@ -70,6 +70,8 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     val scope = rememberCoroutineScope()
     // One focus handle per tile, so focus can follow a tile while it is being moved.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    val design = LocalPersonal.current
+    val groups = ui.orderedApps.filter { it.pkg in design.folders }.groupBy { design.folders.getValue(it.pkg) }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
     val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) } ?: ALL_APPS_KEY
 
@@ -95,11 +97,26 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = "top") { TopBar(ui, vm) }
+        if (design.widget.isNotBlank() || design.weather.isNotBlank()) item(key="widgets") { HomeWidgets() }
         item(key = "favourites") {
             // Entering the favourites row (e.g. pressing Up from a row below) scrolls to the very top,
             // so the clock, the buttons and the whole favourites row are on screen in one move.
             Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
                 Favourites(ui, vm, favs, requesters)
+            }
+        }
+        groups.forEach { (name,apps) ->
+            item(key="group-$name") {
+                Column {
+                    SectionLabel(name,Modifier.padding(horizontal=SideMargin))
+                    LazyRow(contentPadding=PaddingValues(horizontal=SideMargin,vertical=16.dp),
+                        horizontalArrangement=Arrangement.spacedBy(design.spacing.dp)) {
+                        items(apps,key={it.pkg}) { app ->
+                            AppBannerTile(app=app, modifier=Modifier.width(144.dp), onClick={ vm.launchApp(app.pkg) },
+                                onLongClick={vm.openOverlay(Overlay.AppMenu(app.pkg))},focusRequester=null)
+                        }
+                    }
+                }
             }
         }
         items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) }
@@ -160,6 +177,10 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
                 Spacer(Modifier.width(14.dp))
             }
             else -> Unit
+        }
+        if (ui.pro) {
+            PillButton("Profiles",{vm.show(Screen.PROFILES)})
+            Spacer(Modifier.width(10.dp))
         }
         PillButton("Rows", onClick = { vm.show(Screen.ROWS) })
         Spacer(Modifier.width(10.dp))
@@ -309,7 +330,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = SideMargin, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalPersonal.current.spacing.dp),
             ) {
                 items(row.programs) { program ->
                     ProgramCard(
@@ -329,8 +350,9 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
 private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val d = LocalDims.current
     val p = LocalPalette.current
-    val width = if (program.wide) d.cardW else d.cardH
-    val height = if (program.wide) d.cardH else d.cardH * 1.5f
+    val design = LocalPersonal.current
+    val width = (if (program.wide) d.cardW else d.cardH) * (design.scale / 100f)
+    val height = (if (program.wide) d.cardH else d.cardH * 1.5f) * (design.scale / 100f)
     var focused by remember { mutableStateOf(false) }
     // When focused, scroll so the whole card is visible: picture, title and info line, not just the picture.
     val wholeCard = remember { BringIntoViewRequester() }
@@ -349,7 +371,7 @@ private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppIn
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier.size(width, height),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(design.radius.dp),
             background = p.surface2,
             onFocusChange = { focused = it },
         ) { _ ->

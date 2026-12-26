@@ -79,6 +79,12 @@ fun SettingsScreen(
             }
         }
 
+        item { Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            PillButton(if(ui.pro) "Premium Studio" else "Premium",{ vm.show(app.calmtv.launcher.Screen.STUDIO) })
+            if(ui.pro) PillButton("Profiles · "+s.profile,{vm.show(app.calmtv.launcher.Screen.PROFILES)})
+            Txt("Calm "+ui.versionName,Modifier.align(Alignment.CenterVertically),size=12.sp)
+        } }
+        item { SectionLabel("General") }
         item { DefaultLauncherSection(ui, vm, makeDefault, openAccessibilitySettings) }
 
         item {
@@ -99,7 +105,7 @@ fun SettingsScreen(
 
         item { RowsSection(ui, vm) }
         item { KodiSection(ui, vm, promptText) }
-        item { UpdatesSection(ui, vm) }
+        if (app.calmtv.launcher.BuildConfig.CHANNEL == "direct") item { UpdatesSection(ui, vm) }
         homeSettings(ui, vm, activateAmbient)
     }
 }
@@ -172,9 +178,8 @@ private fun DefaultLauncherSection(
             if (ui.isDefaultHome) Txt("Done ✓", size = 13.sp, color = p.accent)
             else PillButton("Make default", onClick = makeDefault, selected = true)
         }
-        Row(
-            Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp))
-                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        if (app.calmtv.launcher.BuildConfig.CHANNEL == "direct") Row(
+            Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -425,13 +430,13 @@ private fun RowsSection(ui: UiState, vm: LauncherViewModel) {
             vm.setHideShorts(it == 1)
         }
         SettingRow(
-            "Hide videos I've watched",
+            "Hide opened videos",
             listOf("Off", "On"),
             if (s.hideWatched) 1 else 0,
             note = "Videos you opened from Calm Launcher · ${s.watched.size} remembered",
         ) { vm.setHideWatched(it == 1) }
         if (s.watched.isNotEmpty()) {
-            PillButton("Forget watched videos (${s.watched.size})", onClick = { vm.clearWatched() })
+            PillButton("Clear local viewing history (${s.watched.size})", onClick = { vm.clearWatched() })
         }
         if (s.hiddenChannels.isEmpty()) {
             Txt(

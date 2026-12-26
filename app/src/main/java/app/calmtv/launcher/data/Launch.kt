@@ -3,6 +3,7 @@ package app.calmtv.launcher.data
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
@@ -26,6 +27,11 @@ class Starter(private val context: Context, private val apps: AppRepository) {
      */
     fun program(p: Program, openInTizenTube: Boolean): Boolean {
         val raw = p.intentUri
+        if (p.description in sources.map { it.name } && p.pkg in sources.map { it.pkg } && raw?.startsWith("https://") == true) {
+            val link = Intent(Intent.ACTION_VIEW,Uri.parse(raw))
+            if (start(link.setPackage(p.pkg))) return true
+            return start(Intent(Intent.ACTION_VIEW,Uri.parse(raw)))
+        }
         if (openInTizenTube && p.pkg in Packages.YOUTUBE_SOURCES && apps.isInstalled(Packages.TIZENTUBE)) {
             val id = raw?.let { youtubeVideoId(it) }
             val tizen = if (id != null) {

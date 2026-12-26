@@ -68,12 +68,17 @@ fun LauncherApp(
         }
     }
     val s = ui.settings
-    val night = s.isEvening(hour)
-    val pal = palette(if (night) s.nightTheme else s.theme, s.accent)
+    val design = if (ui.pro) s.personal else app.calmtv.launcher.data.Personal()
+    val weather = forecast(design.weather)
+    val nowTime = LocalTime.now()
+    val night = if (design.solar && weather.up != null && weather.down != null)
+        nowTime < weather.up || nowTime >= weather.down else s.isEvening(hour)
+    val pal = design.paint(palette(if (night) s.nightTheme else s.theme, s.accent))
 
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides CalmScrolling,
         LocalPalette provides pal,
+        LocalPersonal provides design, LocalForecast provides weather,
         // The size setting only changes the favourites row; everything else stays at Medium.
         LocalDims provides dims(CardSize.MEDIUM).copy(favW = dims(ui.settings.cardSize).favW),
         LocalAnimations provides (s.animations && !s.economy),
@@ -88,8 +93,11 @@ fun LauncherApp(
         }
 
         Box(Modifier.fillMaxSize().themeBackground(pal)) {
+            if (design.wallpaper && design.photos.isNotEmpty() && ui.screen == Screen.HOME)
+                PhotoLayer(design.photos.first(),maxOf(design.dim,65),false)
             CompositionLocalProvider(LocalFocusEnabled provides (ui.overlay == null)) {
                 when (ui.screen) {
+                    Screen.STUDIO, Screen.PROFILES -> Studio(ui,vm,promptText,ui.screen==Screen.PROFILES)
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
                     Screen.THEMES -> ThemesScreen(ui, vm, night)
@@ -135,8 +143,21 @@ private fun Ambient(ui: app.calmtv.launcher.UiState) {
     val points = listOf(Alignment.TopStart, Alignment.BottomEnd, Alignment.TopEnd, Alignment.BottomStart)
     val format = java.time.format.DateTimeFormatter.ofPattern(if (ui.settings.clock24) "HH:mm" else "h:mm a")
     val p = LocalPalette.current
-    Box(Modifier.fillMaxSize().themeBackground(p).padding(64.dp),
-        contentAlignment = points[now.minute % points.size]) {
-        Txt(now.format(format), size = 56.sp, color = p.ambientInk)
+    val design=LocalPersonal.current
+    val photo=design.photos.getOrNull((now.toSecondOfDay()/design.interval)%maxOf(1,design.photos.size))
+    val ink=if(photo!=null) androidx.compose.ui.graphics.Color.White else p.ambientInk
+    Box(Modifier.fillMaxSize().themeBackground(p)) {
+        if(photo!=null) PhotoLayer(photo, maxOf(45,design.dim)+if(now.hour>=20 || now.hour<7) 15 else 0, design.fade && LocalAnimations.current)
+        androidx.compose.foundation.layout.Column(Modifier.align(points[now.minute % points.size]).padding(48.dp)) {
+            if(design.clock==2) Dial(now,ink) else Txt(now.format(format), size = when(design.clock) {
+                1 -> 82.sp
+                3 -> 34.sp
+                else -> 56.sp
+            }, color = ink)
+            if(design.clock!=3) {
+                if(design.widget.isNotBlank()) Txt(design.widget,size=16.sp,color=ink)
+                if(LocalForecast.current.text.isNotEmpty()) Txt(LocalForecast.current.text,size=14.sp,color=ink)
+            }
+        }
     }
 }

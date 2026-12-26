@@ -4,18 +4,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val channel = providers.gradleProperty("channel").orElse("direct").get()
+require(channel in setOf("preview","direct","play"))
+
 android {
     namespace = "app.calmtv.launcher"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "app.calmtv.launcher"
+        if (channel == "preview") applicationIdSuffix = ".preview"
+        buildConfigField("String", "CHANNEL", "\"$channel\"")
         minSdk = 26          // Android TV 8.0+, home-screen channels API
         targetSdk = 34
         // GitHub builds number themselves; the in-app updater compares this number with the latest release.
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "0.1.$build"
+        versionName = if (channel == "preview") "0.2-preview.$build" else "0.1.$build"
     }
 
     // One permanent key for every build, so updates install over the previous version.
@@ -46,7 +51,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    if (channel != "direct") sourceSets["main"].manifest.srcFile("src/$channel/AndroidManifest.xml")
     lint {
         // Lint warnings shouldn't block a personal sideload build.
         checkReleaseBuilds = false
@@ -55,6 +61,9 @@ android {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
     testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
