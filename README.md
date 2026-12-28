@@ -1,11 +1,13 @@
-# Calm Launcher (Android TV)
+# Calm Launcher for Android TV and Google TV
 
-A clean home screen for the NVIDIA Shield: favourites (Kodi and YouTube first), an All apps grid,
-twelve themes, direct buttons for Rows, Themes and Settings, and home-screen rows that appear
-**only when you add them** — including YouTube's own recommendations, opened in TizenTube if you like.
+Calm Launcher is an ad-free home screen for smart TVs, streaming sticks and TV boxes running
+Android TV 8.0 or later, including Google TV devices and the NVIDIA Shield.
 
-No ads, no sponsored rows, no analytics, no account. The only network use is downloading the
-thumbnails that apps put in their rows.
+Put your favourite apps first, browse the full app grid and choose from twelve themes.
+Use the dedicated Rows, Themes and Settings buttons to customise your home screen.
+Add only the rows you want, including YouTube recommendations with optional TizenTube playback.
+
+No sponsored rows, analytics or account required.
 
 ## Build the APK
 
@@ -37,41 +39,50 @@ When there's a new one, an **Update to …** button appears on the home screen (
 **Settings → Updates**). The first time, Android asks you to allow Calm Launcher to
 *Install unknown apps*; after that it's one confirmation per update.
 
-## Install on the Shield
+## Install on Android TV or Google TV
 
-1. Shield: *Settings → Device preferences → About* → click *Build* 7 times, then
-   *Developer options → Network debugging* on. Note the IP address.
-2. Computer:
-   ```
-   adb connect <shield-ip>
-   adb install -r CalmLauncher.apk
-   adb shell pm grant app.calmtv.launcher android.permission.READ_TV_LISTINGS
-   ```
-   (The launcher also asks for that permission on first start; the `pm grant` line just makes sure.)
+Open `CalmLauncher.apk` on your TV or streaming device and follow the installation prompts.
+Open **Calm Launcher** from Apps to try it before changing your home screen.
 
-## Make it the home screen
+### Optional installation from a computer
 
-**From the launcher (no computer):** Settings → Default launcher.
-- *Make default* uses Android's own "default home app" choice where the TV has one.
-- *Home button opens Calm Launcher (Shield)*: the Shield has no such choice, so turn on
-  **Calm Launcher · Home button** under Settings → Device Preferences → Accessibility. It brings
-  Calm Launcher forward whenever the stock home screen appears, and reads nothing on screen.
+Enable debugging in your device’s Developer options. If your device supports network debugging,
+connect using its IP address and debugging port. Pair first if your TV prompts you to do so.
 
-**With a computer (replaces the stock launcher completely):**
+```
+adb connect <device-ip>:<port>
+adb install -r CalmLauncher.apk
+```
 
-The Shield has no setting to choose a launcher, so the stock one is switched off with adb.
-**Do step 1 first** — it matters for YouTube's row.
+Allow access to TV listings when prompted if you want to show rows published by other apps.
 
-1. In the stock Shield home screen: *Customize channels* → make sure **YouTube** is switched on.
-   This marks YouTube's recommendation row as wanted on the system side.
-2. Then:
-   ```
-   adb shell pm disable-user --user 0 com.google.android.tvlauncher
-   ```
-   Press Home and pick Calm Launcher if asked.
+## Make Calm your home screen
 
-Undo any time: `adb shell pm enable com.google.android.tvlauncher`
-Don't disable `com.google.android.tvrecommendations` — it's part of how app rows work.
+Open **Settings → Default launcher** in Calm. Choose **Make default** if your device offers
+a Home app picker. Available options and menu names vary by manufacturer.
+
+If your device has no Home app picker, look for **Calm Launcher · Home button** in Android’s
+Accessibility settings. This optional service opens Calm when you press Home or when the
+stock launcher appears. It does not read screen content.
+
+### NVIDIA Shield setup
+
+On Shield, find the Home button service under **Settings → Device Preferences → Accessibility**.
+For network installation, open **Settings → Device Preferences → About**, select **Build**
+seven times, then enable **Network debugging** in Developer options.
+
+### Advanced option for NVIDIA Shield
+
+The commands below apply only to Shield devices using `com.google.android.tvlauncher`.
+Other devices may use a different launcher. Confirm that Calm opens from Apps before proceeding.
+
+1. On the Shield home screen, open **Customize channels** and enable **YouTube** if you want
+   its recommendations.
+2. Disable the stock launcher with `adb shell pm disable-user --user 0 com.google.android.tvlauncher`.
+3. Press Home and select Calm Launcher if prompted.
+
+To restore the stock launcher, run `adb shell pm enable com.google.android.tvlauncher`.
+Leave `com.google.android.tvrecommendations` enabled so app rows can work.
 
 ## Rows
 
@@ -90,8 +101,7 @@ launcher does:
 - it watches the system TV database and refreshes the row the moment YouTube writes new videos;
 - an empty YouTube row shows an **Ask YouTube again** button.
 
-If the row still stays empty: open the YouTube app once (signed in) and come back, and check step 1
-above. Some YouTube versions simply don't publish on some devices — that part is YouTube's decision.
+If the row still stays empty: open the YouTube app once (signed in) and come back, and check whether your device offers a YouTube channel under **Customize channels**. Some YouTube versions simply don't publish on some devices — that part is YouTube's decision.
 
 ### Open in TizenTube
 
@@ -109,7 +119,7 @@ Shows the movies and episodes you started in Kodi, and resumes them with OK.
    → **Add row to home screen**.
 
 The launcher remembers the last list, so the row still shows when Kodi isn't running; opening an item
-starts Kodi and resumes playback. The password is stored on the Shield only.
+starts Kodi and resumes playback. The password is stored only on your device.
 
 ## Remote controls
 
