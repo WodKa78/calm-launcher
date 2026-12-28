@@ -49,6 +49,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Calm"
+        android:networkSecurityConfig="@xml/update_security"
         android:usesCleartextTraffic="true">
 
         <activity

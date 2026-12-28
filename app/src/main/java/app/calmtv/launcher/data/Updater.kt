@@ -57,6 +57,7 @@ class Updater(private val context: Context) {
     suspend fun latest(): UpdateInfo? = withContext(Dispatchers.IO) {
         val tag = (runCatching { latestTagFromRedirect() }.getOrNull() ?: latestTagFromApi())
             ?: return@withContext null
+        require(tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+"))) { "Unexpected GitHub release tag" }
         val code = tag.substringAfterLast('.').toLongOrNull() ?: return@withContext null
         UpdateInfo(
             versionCode = code,
@@ -112,7 +113,7 @@ class Updater(private val context: Context) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "CalmLauncher-${info.versionName}.apk")
-        val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
+        val conn = URL(info.apkUrl).openConnection() as javax.net.ssl.HttpsURLConnection
         try {
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "CalmLauncher")

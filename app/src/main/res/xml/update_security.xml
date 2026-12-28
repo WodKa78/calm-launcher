@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Preserve existing LAN access for Kodi and artwork. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- Only the release lookup, API fallback and GitHub asset hosts need
+         the extra roots on older Android TVs. See https://letsencrypt.org/certificates/
+         root-ye.pem and root-yr.pem, verified against the X2 and X1 cross-signatures. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>github.com</domain>
+        <domain>api.github.com</domain>
+        <domain>release-assets.githubusercontent.com</domain>
+        <domain>objects.githubusercontent.com</domain>
+        <domain>github-releases.githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/github_isrg_roots" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

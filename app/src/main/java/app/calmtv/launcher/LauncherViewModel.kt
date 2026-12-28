@@ -222,6 +222,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- self-update ----------------------------------------------------------------------
 
+    private fun updateError(e: Throwable): String {
+        if (generateSequence(e) { it.cause }.take(10).any {
+            it is javax.net.ssl.SSLPeerUnverifiedException || it is java.security.cert.CertificateException ||
+                it.message?.contains("certificate", ignoreCase = true) == true
+        }) return "Could not verify GitHub’s certificate. Check automatic date and time, then retry on a trusted network."
+        return e.message ?: e.javaClass.simpleName
+    }
+
     fun checkForUpdate(manual: Boolean = true) {
         val busy = _ui.value.update
         if (busy is UpdateState.Downloading || busy == UpdateState.Installing || updateJob?.isActive == true) return
@@ -233,7 +241,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                     if (info != null && info.versionCode > updater.currentVersionCode()) UpdateState.Available(info)
                     else UpdateState.UpToDate
                 },
-                onFailure = { e -> if (manual) UpdateState.Failed("Couldn't check: ${e.message}") else _ui.value.update },
+                onFailure = { e -> if (manual) UpdateState.Failed(updateError(e)) else _ui.value.update },
             )
             // A silent background check never replaces a visible result with "up to date".
             if (manual || next is UpdateState.Available) _ui.update { it.copy(update = next) }
@@ -264,7 +272,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(update = UpdateState.Installing) }
             updater.install(apk)
         }.onFailure { e ->
-            _ui.update { it.copy(update = UpdateState.Failed(e.message ?: e.javaClass.simpleName)) }
+            _ui.update { it.copy(update = UpdateState.Failed(updateError(e))) }
         }
     }
 

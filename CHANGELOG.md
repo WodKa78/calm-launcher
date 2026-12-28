@@ -2,6 +2,11 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.34 · GitHub update compatibility
+
+- Support newer Let's Encrypt certificate chains on older TVs when checking GitHub and downloading releases. HTTPS certificate and hostname verification stay enabled.
+- If 0.1.33 reports a certificate error, check your TV clock and install this APK over the existing app. Then open Settings → Device → Updates and check again.
+
 ## 0.1.33 · Premium Studio included
 
 - Open Settings → Premium Studio for profiles, custom themes, Ambient+ slideshows, smart rows and advanced filters. This GitHub build includes Studio at no charge.
