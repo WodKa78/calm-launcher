@@ -26,6 +26,11 @@ class Starter(private val context: Context, private val apps: AppRepository) {
      */
     fun program(p: Program, openInTizenTube: Boolean): Boolean {
         val raw = p.intentUri
+        if (p.description in sources.map { it.name } && p.pkg in sources.map { it.pkg } && raw?.startsWith("https://") == true) {
+            val link = Intent(Intent.ACTION_VIEW,Uri.parse(raw))
+            if (start(link.setPackage(p.pkg))) return true
+            return start(Intent(Intent.ACTION_VIEW,Uri.parse(raw)))
+        }
         if (openInTizenTube && p.pkg in Packages.YOUTUBE_SOURCES && apps.isInstalled(Packages.TIZENTUBE)) {
             val id = raw?.let { youtubeVideoId(it) }
             val tizen = if (id != null) {
@@ -34,7 +39,7 @@ class Starter(private val context: Context, private val apps: AppRepository) {
             } else {
                 apps.launchIntent(Packages.TIZENTUBE)
             }
-            if (tizen != null && start(tizen)) return true
+            if (tizen != null && start(tizen)) return id != null
         }
         if (raw != null) {
             val parsed = runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME) }.getOrNull()
@@ -44,7 +49,8 @@ class Starter(private val context: Context, private val apps: AppRepository) {
                 if (start(parsed)) return true
             }
         }
-        return app(p.pkg)
+        app(p.pkg)
+        return false
     }
 
     /** Same card, opened in the official YouTube app (also for cards that came from SmartTube). */

@@ -70,13 +70,37 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
     val scope = rememberCoroutineScope()
     // One focus handle per tile, so focus can follow a tile while it is being moved.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    val design = LocalPersonal.current
+    val groups = ui.orderedApps.filter { it.pkg in design.folders }.groupBy { design.folders.getValue(it.pkg) }
     val favs = ui.settings.favourites.mapNotNull { ui.appsByPkg[it] }
+    if (design.simple) {
+        val switcher = remember { FocusRequester() }
+        LaunchedEffect(ui.focusHomeToken) { delay(60); runCatching { switcher.requestFocus() } }
+        Column(Modifier.fillMaxSize().padding(top=TopMargin),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+            PillButton("Profiles · " + ui.settings.profile,{vm.show(Screen.PROFILES)},
+                Modifier.padding(start=SideMargin),focusRequester=switcher)
+            SectionLabel("Favourites",Modifier.padding(horizontal=SideMargin))
+            if (favs.isEmpty()) Txt("Turn off Simple Home in Profiles to add favourites.",Modifier.padding(start=SideMargin))
+            LazyRow(contentPadding=PaddingValues(horizontal=SideMargin,vertical=16.dp),
+                horizontalArrangement=Arrangement.spacedBy(design.spacing.dp)) {
+                items(favs,key={it.pkg}) { app ->
+                    AppBannerTile(app=app, modifier=Modifier.width(170.dp), onClick={ vm.launchApp(app.pkg) },
+                        onLongClick={},focusRequester=null)
+                }
+            }
+        }
+        return
+    }
     val firstKey = favs.firstOrNull()?.let { tileKey(Area.FAVOURITES, it.pkg) } ?: ALL_APPS_KEY
+    var restore by remember(ui.focusHomeToken) { mutableStateOf<FocusRequester?>(null) }
 
     // Put focus on the first tile at start, after returning home and after closing a panel.
     LaunchedEffect(ui.focusHomeToken, ui.overlay == null, ui.apps.isNotEmpty()) {
         if (ui.overlay == null && ui.moving == null && firstKey != null) {
             delay(60)
+            val previous = restore
+            restore = null
+            if (previous != null && runCatching { previous.requestFocus() }.isSuccess) return@LaunchedEffect
             runCatching { requesters.getOrPut(firstKey) { FocusRequester() }.requestFocus() }
         }
     }
@@ -95,6 +119,7 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = "top") { TopBar(ui, vm) }
+        if (design.widget.isNotBlank() || design.weather.isNotBlank()) item(key="widgets") { HomeWidgets() }
         item(key = "favourites") {
             // Entering the favourites row (e.g. pressing Up from a row below) scrolls to the very top,
             // so the clock, the buttons and the whole favourites row are on screen in one move.
@@ -102,7 +127,21 @@ fun HomeScreen(ui: UiState, vm: LauncherViewModel) {
                 Favourites(ui, vm, favs, requesters)
             }
         }
-        items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) }
+        groups.forEach { (name,apps) ->
+            item(key="group-$name") {
+                Column {
+                    SectionLabel(name,Modifier.padding(horizontal=SideMargin))
+                    LazyRow(contentPadding=PaddingValues(horizontal=SideMargin,vertical=16.dp),
+                        horizontalArrangement=Arrangement.spacedBy(design.spacing.dp)) {
+                        items(apps,key={it.pkg}) { app ->
+                            AppBannerTile(app=app, modifier=Modifier.width(144.dp), onClick={ vm.launchApp(app.pkg) },
+                                onLongClick={vm.openOverlay(Overlay.AppMenu(app.pkg))},focusRequester=null)
+                        }
+                    }
+                }
+            }
+        }
+        items(ui.rows, key = { it.spec.key }) { row -> ProgramRow(row, ui, vm) { restore = it } }
         item(key = "add") {
             Box(Modifier.padding(start = SideMargin, top = 4.dp)) {
                 FocusCard(
@@ -148,7 +187,8 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
     ) {
         Txt(time, size = 26.sp, weight = FontWeight.SemiBold)
         Spacer(Modifier.width(12.dp))
-        Txt(date, size = 13.sp, color = p.muted)
+        if (vm.access.preview) Txt("CALM LAB",size=14.sp,color=p.accent,weight=FontWeight.Bold)
+        else Txt(date, size = 13.sp, color = p.muted)
         Spacer(Modifier.weight(1f))
         when (val u = ui.update) {
             is UpdateState.Available -> {
@@ -160,6 +200,10 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
                 Spacer(Modifier.width(14.dp))
             }
             else -> Unit
+        }
+        if (ui.pro) {
+            PillButton("Profiles",{vm.show(Screen.PROFILES)})
+            Spacer(Modifier.width(10.dp))
         }
         PillButton("Rows", onClick = { vm.show(Screen.ROWS) })
         Spacer(Modifier.width(10.dp))
@@ -266,7 +310,7 @@ fun SmallAppTile(
 }
 
 @Composable
-private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
+private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel, rememberFocus: (FocusRequester) -> Unit) {
     val p = LocalPalette.current
     val isYouTube = row.spec.pkg in Packages.YOUTUBE_SOURCES
     val source = when {
@@ -309,14 +353,15 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = SideMargin, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalPersonal.current.spacing.dp),
             ) {
                 items(row.programs) { program ->
+                    val handle = remember { FocusRequester() }
                     ProgramCard(
-                        program,
+                        program, handle,
                         source = if (row.combined) ui.appsByPkg[program.pkg] else null,
                         onClick = { vm.openProgram(program) },
-                        onLongClick = { vm.openOverlay(Overlay.RowMenu(row.spec.key, program)) },
+                        onLongClick = { rememberFocus(handle); vm.openOverlay(Overlay.RowMenu(row.spec.key, program)) },
                     )
                 }
             }
@@ -326,11 +371,12 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ProgramCard(program: Program, handle: FocusRequester, source: app.calmtv.launcher.data.AppInfo?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val d = LocalDims.current
     val p = LocalPalette.current
-    val width = if (program.wide) d.cardW else d.cardH
-    val height = if (program.wide) d.cardH else d.cardH * 1.5f
+    val design = LocalPersonal.current
+    val width = (if (program.wide) d.cardW else d.cardH) * (design.scale / 100f)
+    val height = (if (program.wide) d.cardH else d.cardH * 1.5f) * (design.scale / 100f)
     var focused by remember { mutableStateOf(false) }
     // When focused, scroll so the whole card is visible: picture, title and info line, not just the picture.
     val wholeCard = remember { BringIntoViewRequester() }
@@ -349,7 +395,8 @@ private fun ProgramCard(program: Program, source: app.calmtv.launcher.data.AppIn
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier.size(width, height),
-            shape = RoundedCornerShape(10.dp),
+            focusRequester = handle,
+            shape = RoundedCornerShape(design.radius.dp),
             background = p.surface2,
             onFocusChange = { focused = it },
         ) { _ ->

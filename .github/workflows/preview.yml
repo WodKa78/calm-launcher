@@ -1,0 +1,93 @@
+name: Private Premium preview
+on:
+  push:
+    branches: [private/premium-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: calm-preview
+  cancel-in-progress: true
+jobs:
+  test:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile and run tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -Pchannel=preview testReleaseUnitTest
+      - name: Package preview
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/preview.p12"
+            export SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/preview.p12"
+          fi
+          unset KEYSTORE
+          ./gradlew --no-daemon -Pchannel=preview assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Calm-Premium-Preview.apk
+          sha256sum Calm-Premium-Preview.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs Calm-Premium-Preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calm-Premium-Preview
+          path: Calm-Premium-Preview.apk
+          retention-days: 14
+      - name: Check store and standard builds
+        run: |
+          ./gradlew --no-daemon -Pchannel=play compileReleaseKotlin
+          ./gradlew --no-daemon -Pchannel=direct compileReleaseKotlin
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Test Lab beside the direct launcher on a disposable Android 11 emulator
+        timeout-minutes: 14
+        run: |
+          set -eu
+          ./gradlew --no-daemon -Pchannel=direct assembleDebug
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "emulator" "system-images;android-30;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export ANDROID_USER_HOME="$HOME/.android"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n calmtest -k "system-images;android-30;google_apis;x86_64" --force
+          test -s "$ANDROID_AVD_HOME/calmtest.ini" || { find "$HOME" -name calmtest.ini; exit 1; }
+          sudo chown "$(whoami)" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd calmtest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/boot.log 2>&1 &
+          trap 'timeout 5 adb logcat -b crash -d || true; timeout 5 adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 /tmp/boot.log; exit 1; }
+          adb shell input keyevent 82
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install Calm-Premium-Preview.apk
+          adb shell cmd package set-home-activity app.calmtv.launcher/app.calmtv.launcher.MainActivity
+          adb shell am start -W -n app.calmtv.launcher/app.calmtv.launcher.MainActivity
+          sleep 4
+          adb shell settings put secure enabled_accessibility_services app.calmtv.launcher/app.calmtv.launcher.HomeOverrideService
+          adb shell settings put secure accessibility_enabled 1
+          sleep 5
+          adb shell dumpsys accessibility | grep HomeOverrideService
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.calmtv.lab
+          sleep 8
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'
+          adb shell uiautomator dump /sdcard/lab.xml
+          adb shell cat /sdcard/lab.xml | grep -q 'Calm Lab'
+          adb shell input keyevent 4
+          sleep 4
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'
+          adb shell input keyevent 3
+          sleep 4
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.launcher/'
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.calmtv.lab
+          sleep 5
+          adb shell dumpsys activity activities | grep ResumedActivity | tee /dev/stderr | grep -E 'ResumedActivity.*app.calmtv.lab/'

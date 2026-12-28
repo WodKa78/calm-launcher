@@ -23,6 +23,7 @@ data class Palette(
     val ring: Color,
     val isLight: Boolean,
     val glow: List<Color> = emptyList(),
+    val direction: Int = 0,
 ) {
     // Avoid pale clock text on a light background when using a custom accent.
     val ambientInk: Color get() {
@@ -103,7 +104,13 @@ fun Modifier.themeBackground(p: Palette): Modifier = drawWithCache {
     if (p.glow.isEmpty()) {
         onDrawBehind { drawRect(p.bg) }
     } else {
-        val colours = Brush.linearGradient(p.glow, Offset.Zero, Offset(size.width, size.height * 0.4f))
+        val end = when (p.direction) {
+            1 -> Offset(size.width, 0f)
+            2 -> Offset(0f, size.height)
+            3 -> Offset(size.width, size.height)
+            else -> Offset(size.width, size.height * 0.4f)
+        }
+        val colours = Brush.linearGradient(p.glow, Offset.Zero, end)
         val horizon = Brush.verticalGradient(
             0f to p.bg.copy(alpha = 0.04f), 0.065f to p.bg.copy(alpha = 0.66f),
             0.40f to p.bg.copy(alpha = 0.90f), 0.85f to p.bg.copy(alpha = 0.84f),

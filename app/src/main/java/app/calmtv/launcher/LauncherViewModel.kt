@@ -27,6 +27,8 @@ import app.calmtv.launcher.data.KodiClient
 import app.calmtv.launcher.data.UpdateInfo
 import app.calmtv.launcher.data.UpdateState
 import app.calmtv.launcher.data.Updater
+import app.calmtv.launcher.data.*
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, APPS, SETTINGS, THEMES, ROWS, DIAGNOSTICS }
+enum class Screen { STUDIO, PROFILES, HOME, APPS, SETTINGS, THEMES, ROWS, DIAGNOSTICS }
 
 /** Where an app tile lives on the home screen; used for menus and for move mode. */
 enum class Area { FAVOURITES, APPS }
@@ -54,6 +56,9 @@ sealed interface Overlay {
 data class RowContent(val spec: RowSpec, val programs: List<Program>, val loaded: Boolean, val combined: Boolean = false)
 
 data class UiState(
+    val pro: Boolean = false,
+    val sourceStatus: Map<String,String> = emptyMap(),
+    val backupStatus: String = "",
     val screen: Screen = Screen.HOME,
     val overlay: Overlay? = null,
     val apps: List<AppInfo> = emptyList(),
@@ -105,7 +110,10 @@ fun orderApps(apps: List<AppInfo>, s: Settings): List<AppInfo> {
 const val APP_COLUMNS = 6
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = PrefsStore(app)
+    val access = Premium(app)
+    private val libraries = LibrarySources(app)
+    private val folders = app.getSharedPreferences("backups",0)
+    private val prefs = PrefsStore(app, access.active)
     private val appsRepo = AppRepository(app)
     private val tv = TvRowsRepository(app)
     private val starter = Starter(app, appsRepo)
@@ -113,7 +121,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val kodi = KodiClient(app)
     private var updateJob: Job? = null
 
-    private val _ui = MutableStateFlow(UiState(settings = prefs.settings.value))
+    private val _ui = MutableStateFlow(UiState(settings = prefs.settings.value, pro = access.active))
     val ui: StateFlow<UiState> = _ui
 
     private var lastNudge = 0L
@@ -129,7 +137,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         // Reload row contents whenever the list of added rows changes.
         viewModelScope.launch {
             prefs.settings
-                .map { listOf(it.rows, it.unified, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
+                .map { listOf(it.profile, it.personal, it.completed, it.rows, it.unified, it.watchLater, it.hideShorts, it.hideWatched, it.watched, it.hiddenChannels, it.kodiConfig()) }
                 .distinctUntilChanged()
                 .collect { refreshRows() }
         }
@@ -149,10 +157,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         reloadApps()
+        viewModelScope.launch { while(true) { delay(3600000L); backup() } }
 
         _ui.update { it.copy(versionName = runCatching { updater.currentVersionName() }.getOrDefault("?")) }
-        // Look for a new version shortly after start, then twice a day.
-        viewModelScope.launch {
+        if (BuildConfig.CHANNEL == "direct") viewModelScope.launch {
             delay(15_000)
             while (true) {
                 checkForUpdate(manual = false)
@@ -169,6 +177,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     // ---- default launcher -------------------------------------------------------------------
 
     fun refreshLauncherStatus() {
+        if (BuildConfig.CHANNEL == "preview") return
         val ctx = getApplication<Application>()
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val pm = ctx.packageManager
@@ -347,6 +356,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     // ---- rows ------------------------------------------------------------------------------
 
     fun onResume() {
+        backup()
         _ui.update { it.copy(hasTvPermission = tv.hasPermission()) }
         refreshLauncherStatus()
         // Came back from "Install unknown apps" with the permission granted: carry on with the update.
@@ -420,11 +430,19 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         rowsJob = viewModelScope.launch {
             val settings = prefs.settings.value
             val specs = settings.rows
-            if (specs.isEmpty()) {
+            val enabled = sources.filter { access.active && libraries.configured(settings.profile,it.name) }
+            if (enabled.isEmpty()) _ui.update { it.copy(sourceStatus=emptyMap()) }
+            val pending = enabled.map { src -> async {
+                src.name to runCatching { libraries.read(settings.profile,src) }
+            } }
+            if (specs.isEmpty() && enabled.isEmpty()) {
                 _ui.update { it.copy(rows = emptyList(), kodiHealth = "Idle", refreshed = 0) }
                 return@launch
             }
-            val channels = tv.channels()
+            val cfg = settings.kodiConfig()
+            val kodiJob = if (specs.any { it.kind == RowSpec.Kind.KODI })
+                async { kodi.continueWatching(cfg) } else null
+            val channels = if (specs.any { it.kind == RowSpec.Kind.CHANNEL }) tv.channels() else emptyList()
             val contents = specs.map { spec ->
                 val programs = when (spec.kind) {
                     RowSpec.Kind.PLAY_NEXT -> tv.playNext()
@@ -440,7 +458,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                             ?: channels.firstOrNull { it.pkg == spec.pkg && it.name == spec.title }
                         if (ch == null) emptyList() else tv.programs(ch)
                     }
-                    RowSpec.Kind.KODI -> kodi.continueWatching(prefs.settings.value.kodiConfig())
+                    RowSpec.Kind.KODI -> kodi.cached(cfg)
                 }
                 val shown = if (spec.kind == RowSpec.Kind.CHANNEL && spec.pkg in Packages.YOUTUBE_SOURCES) {
                     filterYouTube(programs)
@@ -449,13 +467,27 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 RowContent(spec, shown, loaded = true)
             }
-            val displayed = arrangeRows(contents, settings)
-            val health = when {
-                specs.none { it.kind == RowSpec.Kind.KODI } -> "Idle"
-                kodi.lastError != null -> "Offline or access denied · cached if available"
-                else -> "Connected"
+            fun display(rows: List<RowContent>, health: String) {
+                val displayed = arrangeRows(rows,settings) + if (access.active) suggestions(rows, settings) else emptyList()
+                _ui.update { if (it.settings.profile != settings.profile) it else
+                    it.copy(rows = displayed, refreshed = System.currentTimeMillis(), kodiHealth = health) }
             }
-            _ui.update { it.copy(rows = displayed, refreshed = System.currentTimeMillis(), kodiHealth = health) }
+            display(contents, if (kodiJob == null) "Idle" else "Checking Kodi…")
+            if (kodiJob != null) {
+                val result = kodiJob.await()
+                display(contents.map { if (it.spec.kind == RowSpec.Kind.KODI) it.copy(programs = result) else it },
+                    if (kodi.lastError == null) "Connected" else "Offline · cached if available")
+            }
+            if (pending.isNotEmpty()) {
+                val results = pending.map { it.await() }
+                val extra = results.flatMap { it.second.getOrNull().orEmpty() }
+                val status = results.associate { (name, response) ->
+                    name to (response.getOrNull()?.let { rows -> "${rows.sumOf { it.programs.size }} items" } ?: "Check connection or sign-in")
+                }
+                val core = _ui.value.rows.filterNot { it.spec.pkg == "calm.smart" }
+                _ui.update { if (it.settings.profile != settings.profile || !it.pro) it else
+                    it.copy(sourceStatus=status, rows=core+extra+suggestions(core+extra,settings)) }
+            }
             if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
                 nudgeYouTube()
                 Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
@@ -466,12 +498,15 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Hide Shorts, already-watched videos and hidden channels, as set under Settings → YouTube rows. */
     private fun filterYouTube(programs: List<Program>): List<Program> {
         val s = prefs.settings.value
-        val watched = s.watched.toSet()
+        val watched = s.watched.toSet() + s.completed
+        val filter = if (access.active) s.personal else Personal()
+        val now = System.currentTimeMillis()
         return programs.filter { p ->
-            !(s.hideShorts && p.isShort) &&
+            filter.accepts(p, s.hideShorts, now) &&
                 !(s.hideWatched && videoKey(p) in watched) &&
                 (p.channel == null || p.channel !in s.hiddenChannels)
-        }
+        }.let { if (filter.dedupe) it.distinctBy(::videoKey) else it }
+            .sortedByDescending { it.channel?.lowercase() in filter.priority.terms() }
     }
 
     fun refreshAvailable() {
@@ -546,24 +581,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             openInKodi(p.kodiRef)
             return
         }
-        markWatched(p)
-        when {
+        val opened = when {
             p.pkg in Packages.YOUTUBE_SOURCES && s.openInTizenTube -> starter.program(p, openInTizenTube = true)
             p.pkg in Packages.SMARTTUBE && !s.openInTizenTube -> starter.programInYouTube(p)
             else -> starter.program(p, openInTizenTube = false)
         }
+        if (opened) markWatched(p)
     }
 
     fun openProgramInYouTube(p: Program) {
         closeOverlay()
-        markWatched(p)
-        starter.programInYouTube(p)
+        if (starter.programInYouTube(p)) markWatched(p)
     }
 
     fun openProgramInTizenTube(p: Program) {
         closeOverlay()
-        markWatched(p)
-        starter.program(p, openInTizenTube = true)
+        if (starter.program(p, openInTizenTube = true)) markWatched(p)
     }
 
     // ---- watched, shorts, hidden channels ---------------------------------------------------
@@ -574,7 +607,81 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         prefs.update { s -> s.copy(watched = (listOf(key) + s.watched.filterNot { it == key }).take(500)) }
     }
 
-    fun clearWatched() = prefs.update { it.copy(watched = emptyList()) }
+    fun clearWatched() = prefs.update { it.copy(watched = emptyList(), completed = emptySet()) }
+    fun complete(p: Program) {
+        prefs.update { it.copy(completed = it.completed + videoKey(p)) }
+        closeOverlay()
+    }
+    fun personal(change: (Personal) -> Personal) {
+        if (access.active) prefs.update { it.copy(personal = change(it.personal)) }
+    }
+    fun configured(name:String) = libraries.configured(ui.value.settings.profile,name)
+    fun connect(name:String,host:String,user:String,token:String) {
+        if (!access.active || ui.value.settings.profile=="Guest") return
+        libraries.configure(ui.value.settings.profile,name,host,user,token)
+        _ui.update { it.copy(sourceStatus=emptyMap()) }
+        refreshRows()
+    }
+    fun checkPin(pin:String) = prefs.verify(pin)
+    fun backupFolder(uri:String) {
+        val profile=ui.value.settings.profile
+        if (profile=="Guest") return
+        folders.edit().putString(profile,uri).remove("last.$profile").apply()
+        _ui.update { it.copy(backupStatus=if(uri.isBlank()) "Off" else "Saving…") }
+        backup()
+    }
+    private fun backup() {
+        val profile=prefs.settings.value.profile
+        val uri=folders.getString(profile,null)?.takeIf { it.isNotBlank() } ?: return
+        val date=java.time.LocalDate.now().toString()
+        if (!access.active || profile=="Guest" || folders.getString("last.$profile","")==date) return
+        val body=prefs.exportSettings()
+        viewModelScope.launch {
+            val ok=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val ctx=getApplication<Application>()
+                    val tree=androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx,android.net.Uri.parse(uri))!!
+                    val file=tree.createFile("application/json","Calm-$date-${profile.hashCode()}.json")!!
+                    ctx.contentResolver.openOutputStream(file.uri,"wt")!!.bufferedWriter().use { it.write(body) }
+                }.isSuccess
+            }
+            if(ok) folders.edit().putString("last.$profile",date).apply()
+            _ui.update { if(it.settings.profile==profile) it.copy(backupStatus=if(ok) "Saved $date" else "Cannot write backup") else it }
+        }
+    }
+    fun profiles() = prefs.names()
+    fun locked(name: String) = prefs.hasPin(name)
+    fun lock(pin: String) = prefs.pin(pin)
+    fun select(name: String, pin: String): Boolean {
+        if (!access.active || !prefs.select(name,pin)) return false
+        if (!prefs.settings.value.favouritesInitialised && ui.value.apps.isNotEmpty()) {
+            prefs.update { it.copy(favourites = ui.value.apps.take(6).map { app -> app.pkg }, favouritesInitialised = true) }
+        }
+        rowsJob?.cancel()
+        _ui.update { it.copy(settings = prefs.settings.value, rows = emptyList(), overlay = null,
+            showHidden = false, moving = null, screen = Screen.HOME, kodiStatus = null, sourceStatus = emptyMap(), backupStatus="",
+            focusHomeToken = it.focusHomeToken + 1) }
+        refreshRows()
+        return true
+    }
+    fun updateAccess() {
+        _ui.update { it.copy(pro = access.active) }
+        refreshRows()
+    }
+    fun testAccess(enabled: Boolean) {
+        if (ui.value.settings.profile != "Home") return
+        access.test(enabled)
+        updateAccess()
+    }
+    fun reorder(favourites: List<String>, rows: List<String>, blocked: String) {
+        if (!access.active) return
+        prefs.update { s ->
+            val order = rows.distinct().withIndex().associate { it.value to it.index }
+            s.copy(favourites = favourites.distinct().filter { it in ui.value.appsByPkg }, favouritesInitialised = true,
+                rows = s.rows.sortedBy { order[it.key] ?: Int.MAX_VALUE },
+                personal = s.personal.copy(keywords = blocked.take(512)))
+        }
+    }
     fun setHideShorts(v: Boolean) = prefs.update { it.copy(hideShorts = v) }
     fun setHideWatched(v: Boolean) = prefs.update { it.copy(hideWatched = v) }
 

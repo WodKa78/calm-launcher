@@ -92,27 +92,80 @@ data class Settings(
     val unified: Boolean = false,
     val idleMinutes: Int = 0,
     val economy: Boolean = false,
+    val personal: Personal = Personal(),
+    val profile: String = "Home",
+    val completed: Set<String> = emptySet(),
 )
 
 fun Settings.kodiConfig() = KodiConfig(kodiHost, kodiPort, kodiUser, kodiPassword)
 
 /** Settings in one small JSON blob in SharedPreferences. No database, no extra libraries. */
-class PrefsStore(context: Context) {
+class PrefsStore(context: Context, profilesEnabled: Boolean = false) {
     private val sp = context.getSharedPreferences("calm_launcher", Context.MODE_PRIVATE)
+    private var active = if (profilesEnabled && sp.contains("pin.Home")) "Guest" else "Home"
+    private val slot get() = if (active == "Home") KEY else "profile.$active"
     private val state = MutableStateFlow(load())
     val settings: StateFlow<Settings> = state
+
+    init {
+        if (state.value.kodiPassword.isNotEmpty() && !sp.contains("vault.$active")) {
+            runCatching { persist(state.value) }
+        }
+    }
+    fun names() = listOf("Home") + sp.all.keys.filter { it.startsWith("profile.") }
+        .map { it.removePrefix("profile.") }.sorted() + "Guest"
+    fun hasPin(name: String) = sp.contains("pin.$name")
+    fun pin(pin: String) {
+        require(pin.isEmpty() || pin.matches(Regex("[0-9]{4,8}")))
+        sp.edit().apply {
+            if (pin.isEmpty()) remove("pin.$active") else putString("pin.$active", Vault.seal(pin, "pin.$active"))
+        }.apply()
+    }
+    private var failures = 0
+    private var until = 0L
+    @Synchronized fun verify(pin: String, name: String = active): Boolean {
+        if (name.isBlank() || name.length > 30 || name.any { it.isISOControl() }) return false
+        if (hasPin(name)) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now < until) return false
+            if (runCatching { Vault.open(sp.getString("pin.$name","").orEmpty(),"pin.$name") }.getOrNull() != pin) {
+                if (++failures >= 5) { until = now + 30000; failures = 0 }
+                return false
+            }
+        }
+        if (hasPin(name)) failures = 0
+        return true
+    }
+    @Synchronized fun select(name: String, pin: String): Boolean {
+        if (!verify(pin,name)) return false
+        active = name
+        val next = load().copy(profile = name)
+        if (name != "Guest" && !sp.contains(slot)) persist(next)
+        state.value = next
+        return true
+    }
+    private fun persist(s: Settings) {
+        if (active == "Guest") return
+        val edit = sp.edit().putString(slot, toJson(s).toString())
+        if (s.kodiPassword.isEmpty()) edit.remove("vault.$active")
+        else if (!sp.contains("vault.$active") || s.kodiPassword != state.value.kodiPassword)
+            edit.putString("vault.$active",Vault.seal(s.kodiPassword, "vault.$active"))
+        edit.apply()
+    }
 
     @Synchronized
     fun update(transform: (Settings) -> Settings) {
         val next = transform(state.value)
         if (next == state.value) return
+        persist(next)
         state.value = next
-        sp.edit().putString(KEY, toJson(next).toString()).apply()
     }
 
     // Portable preferences only. Never transfer Kodi access, history or executable media links.
     fun exportSettings(): String = toJson(state.value).apply {
         listOf("kodiHost","kodiPort","kodiUser","kodiPassword","watchLater","watched").forEach { remove(it) }
+        put("personal",state.value.personal.json(portable = true))
+        remove("completed")
         put("calmBackup", 1)
     }.toString(2)
 
@@ -120,6 +173,11 @@ class PrefsStore(context: Context) {
         val obj = JSONObject(raw)
         require(obj.getInt("calmBackup") == 1)
         val expected = JSONObject(exportSettings())
+        expected.remove("personal")
+        obj.remove("completed")
+        obj.remove("kodiPassword")
+        val portable = Personal.parse(obj.optJSONObject("personal") ?: JSONObject()).json(portable = true)
+        obj.put("personal",portable)
         for (key in expected.keys()) {
             val value = obj.get(key)
             require(expected.get(key).javaClass.isInstance(value))
@@ -140,12 +198,19 @@ class PrefsStore(context: Context) {
         require(parsed.accent in 0..32 && parsed.nightStartHour in 0..23)
         update { old -> parsed.copy(kodiHost = old.kodiHost, kodiPort = old.kodiPort,
             kodiUser = old.kodiUser, kodiPassword = old.kodiPassword,
+            profile = old.profile, completed = old.completed,
+            personal = parsed.personal.copy(photos = old.personal.photos, icons = old.personal.icons,
+                weather = old.personal.weather, widget = old.personal.widget, mute = old.personal.mute),
             watched = old.watched, watchLater = old.watchLater) }
     }
 
     private fun load(): Settings {
-        val raw = sp.getString(KEY, null) ?: return Settings()
-        return runCatching { fromJson(JSONObject(raw)) }.getOrDefault(Settings())
+        if (active == "Guest") return Settings(profile = active)
+        val raw = sp.getString(slot, null) ?: return Settings(profile = active)
+        val parsed = runCatching { fromJson(JSONObject(raw)) }.getOrDefault(Settings())
+        val secret = sp.getString("vault.$active", null)
+        return parsed.copy(profile = active, kodiPassword = if (secret == null) parsed.kodiPassword
+            else runCatching { Vault.open(secret, "vault.$active") }.getOrDefault(""))
     }
 
     private fun toJson(s: Settings) = JSONObject().apply {
@@ -172,7 +237,8 @@ class PrefsStore(context: Context) {
         put("kodiHost", s.kodiHost)
         put("kodiPort", s.kodiPort)
         put("kodiUser", s.kodiUser)
-        put("kodiPassword", s.kodiPassword)
+        put("personal",s.personal.json())
+        put("completed",JSONArray(s.completed.toList()))
         put("watchLater", JSONArray().apply {
             s.watchLater.forEach { v ->
                 put(JSONObject().apply {
@@ -197,6 +263,8 @@ class PrefsStore(context: Context) {
     private fun fromJson(o: JSONObject): Settings {
         val d = Settings()
         return Settings(
+            personal = Personal.parse(o.optJSONObject("personal") ?: JSONObject()),
+            completed = o.optJSONArray("completed").strings().toSet(),
             unified = o.optBoolean("unified"),
             idleMinutes = o.optInt("idleMinutes").takeIf { it in listOf(2,5,10) } ?: 0,
             economy = o.optBoolean("economy"),

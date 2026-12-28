@@ -67,6 +67,8 @@ data class Program(
     val description: String? = null,
     /** Kodi item to resume ("movieid:12" / "episodeid:34"); only for the Kodi row. */
     val kodiRef: String? = null,
+    val engaged: Long = 0L, val published: Long = 0L, val live: Boolean = false,
+    val externalId: String? = null,
 ) {
     /** YouTube Shorts: a minute or less, or tagged #shorts. */
     val isShort: Boolean
@@ -332,6 +334,9 @@ class TvRowsRepository(private val context: Context) {
             intentUri = str("intent_uri"),
             durationMs = long("duration_millis") ?: 0L,
             positionMs = long("last_playback_position_millis") ?: 0L,
+            engaged = long("last_engagement_time_utc_millis") ?: 0L,
+            published = long("start_time_utc_millis") ?: 0L, live = int("live") == 1,
+            externalId = str("content_id")?.takeIf { it.matches(Regex("tt[0-9]{7,10}")) },
             description = str("short_description")?.takeIf { it.isNotBlank() },
         )
     }

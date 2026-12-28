@@ -17,11 +17,12 @@ class CalmApp : Application(), ImageLoaderFactory {
             .memoryCache { coil.memory.MemoryCache.Builder(this@CalmApp).maxSizePercent(if (app.calmtv.launcher.data.PrefsStore(this@CalmApp).settings.value.economy) 0.08 else 0.20).build() }
             .okHttpClient {
                 OkHttpClient.Builder()
-                    .addInterceptor { chain ->
+                    .addNetworkInterceptor { chain ->
                         val req = chain.request()
                         val cfg = KodiAuth.config
                         val header = KodiAuth.header()
-                        if (header != null && req.url.host == cfg.host && req.url.port == cfg.port) {
+                        if (header != null && req.url.scheme == "http" && req.url.encodedPath.startsWith("/image/") &&
+                            req.url.host == cfg.host && req.url.port == cfg.port) {
                             chain.proceed(req.newBuilder().header("Authorization", header).build())
                         } else {
                             chain.proceed(req)

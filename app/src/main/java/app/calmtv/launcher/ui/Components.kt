@@ -212,7 +212,11 @@ fun Txt(
     BasicText(
         text = text,
         modifier = modifier,
-        style = TextStyle(color = color, fontSize = size, fontWeight = weight, letterSpacing = letterSpacing),
+        style = TextStyle(fontFamily = when(LocalPersonal.current.style) {
+            1 -> androidx.compose.ui.text.font.FontFamily.Serif
+            2 -> androidx.compose.ui.text.font.FontFamily.Monospace
+            else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+        },color = color, fontSize = size, fontWeight = weight, letterSpacing = letterSpacing),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
