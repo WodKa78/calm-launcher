@@ -35,8 +35,19 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          ./gradlew --no-daemon -Pchannel=direct -PincludeStudio=true testReleaseUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk CalmLauncher.apk
+
+      - name: Verify stable update identity
+        if: env.SIGNING_KEYSTORE_FILE != ''
+        run: |
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs CalmLauncher.apk | tee signing.txt
+          grep -F 'f480a3244d7836f5e81f887614cb9daec24b05326d08a32b1eb8ec6fc4f04a62' signing.txt
+          "$tools/aapt" dump badging CalmLauncher.apk > package.txt
+          grep -F "package: name='app.calmtv.launcher' versionCode='$GITHUB_RUN_NUMBER'" package.txt
+          test "$GITHUB_RUN_NUMBER" -gt 32
+          sha256sum CalmLauncher.apk
 
       - uses: actions/upload-artifact@v4
         with:

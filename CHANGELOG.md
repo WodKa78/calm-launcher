@@ -2,6 +2,12 @@
 
 What changed in each version of Calm Launcher. Newest first.
 
+## 0.1.33 · Premium Studio included
+
+- Open Settings → Premium Studio for profiles, custom themes, Ambient+ slideshows, smart rows and advanced filters. This GitHub build includes Studio at no charge.
+- Group apps, set custom icons and try the new media connections. Set up your layout by phone on a trusted local network or choose a folder for daily settings backups.
+- Keep your existing launcher settings and Shield Home button support. Find future updates under Settings → Device → Updates.
+
 ## 0.1.32 · More rows and themed ambient clock
 
 - Open Add more rows at either end of the Rows menu. Select several rows, refresh app sources or choose Done. Kodi and Watch later are available without TV provider access.

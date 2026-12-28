@@ -15,6 +15,8 @@ android {
         applicationId = "app.calmtv.launcher"
         if (channel == "preview") applicationId = "app.calmtv.lab"
         buildConfigField("String", "CHANNEL", "\"$channel\"")
+        val studioIncluded = channel == "direct" && providers.gradleProperty("includeStudio").orNull == "true"
+        buildConfigField("boolean", "STUDIO_INCLUDED", studioIncluded.toString())
         val licenceKey = providers.gradleProperty("licencePublicKey").orElse("").get()
         require(licenceKey.matches(Regex("[A-Za-z0-9+/=]*")))
         buildConfigField("String", "LICENCE_KEY", "\"$licenceKey\"")
