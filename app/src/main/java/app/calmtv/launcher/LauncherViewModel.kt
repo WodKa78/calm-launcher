@@ -194,7 +194,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 // reliable; no permission, no per-app playback details to interpret.
                 val playing = screenOn() && runCatching { am.isMusicActive }.getOrDefault(false)
                 val pkg = if (playing) lastForegroundApp() else null
-                _ui.update { if (it.screen == Screen.HOME) it.copy(playing = playing, playingApp = pkg) else it }
+                // Updated on every screen (the chip shows it on the home screen, Diagnostics shows it live).
+                _ui.update { it.copy(playing = playing, playingApp = pkg) }
                 delay(5000L)
             }
         }
