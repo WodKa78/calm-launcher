@@ -1,8 +1,10 @@
 package app.calmtv.launcher
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -125,7 +127,17 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val ui: StateFlow<UiState> = _ui
 
     private var lastNudge = 0L
+    private var lastSmartNudge = 0L
     private var rowsJob: Job? = null
+
+    /**
+     * True while the screen is on. Broadcasts that start other apps (INITIALIZE_PROGRAMS) are only
+     * sent while the user is actually looking: while the display is off they would cold-start
+     * YouTube's / SmartTube's process overnight, and a background-started YouTube restores its
+     * last playback session, which then shows up as "a video is playing" when the TV wakes.
+     */
+    private fun screenOn(): Boolean =
+        (getApplication<Application>().getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
     init {
         viewModelScope.launch {
@@ -149,11 +161,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 if (_ui.value.overlay == Overlay.AddRow) refreshAvailable()
             }
         }
-        // Keep YouTube's row fresh while the launcher is alive.
+        // Keep YouTube's row fresh while the launcher is alive, but only while the screen is on;
+        // while it is off, just check again in half an hour instead of waking other apps.
         viewModelScope.launch {
             while (true) {
-                nudgeYouTube(force = true)
-                delay((if (prefs.settings.value.economy) 12 else 3) * 3600000L)
+                if (screenOn()) nudgeYouTube(force = true)
+                delay(if (screenOn()) (if (prefs.settings.value.economy) 12 else 3) * 3600000L else 30 * 60 * 1000L)
             }
         }
         reloadApps()
@@ -384,8 +397,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * "Force" YouTube to present its recommendations: ask it to (re)publish its home-screen rows.
      * Rate-limited unless [force], because YouTube rebuilds the row each time it receives the request.
+     * Never sent while the screen is off: see [screenOn].
      */
     fun nudgeYouTube(force: Boolean = false) {
+        if (!screenOn()) return
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastNudge < 10 * 60 * 1000L) return
         lastNudge = now
@@ -496,9 +511,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { if (it.settings.profile != settings.profile || !it.pro) it else
                     it.copy(sourceStatus=status, rows=core+extra+suggestions(core+extra,settings)) }
             }
-            if (contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
+            // An empty YouTube-source row used to re-ask YouTube and SmartTube to publish on every
+            // refresh, with no rate limit and also while the screen was off (which started their
+            // processes overnight). Only ask while the user is looking, and at most every 10 minutes.
+            if (screenOn() && contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
                 nudgeYouTube()
-                Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastSmartNudge >= 10 * 60 * 1000L) {
+                    lastSmartNudge = now
+                    Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
+                }
             }
         }
     }
