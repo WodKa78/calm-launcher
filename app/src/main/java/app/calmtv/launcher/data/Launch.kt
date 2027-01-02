@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import app.calmtv.launcher.HomeOverrideService
 
 /** Starts apps, videos and system screens. */
 class Starter(private val context: Context, private val apps: AppRepository) {
@@ -66,6 +67,14 @@ class Starter(private val context: Context, private val apps: AppRepository) {
     private fun start(intent: Intent): Boolean = try {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
+        // Remember which app we just opened, so the home screen's "still playing" chip can offer to
+        // go back to it even when the Home button service is switched off. The service writes the
+        // same preference when it sees another app come to the front, so both sources agree.
+        val pkg = intent.`package` ?: intent.component?.packageName
+        if (pkg != null && pkg != context.packageName) {
+            context.getSharedPreferences(HomeOverrideService.BOOT_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(HomeOverrideService.KEY_LAST_APP, pkg).apply()
+        }
         true
     } catch (e: ActivityNotFoundException) {
         Log.w("CalmStart", "Nothing handles $intent", e)
