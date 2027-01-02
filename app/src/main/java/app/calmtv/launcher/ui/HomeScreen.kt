@@ -202,11 +202,15 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
             else -> Unit
         }
         // Another app is playing in the background: say so, and offer to jump to it.
-        ui.playingApp?.let { pkg ->
-            ui.appsByPkg[pkg]?.let { app ->
-                PillButton("♪ Playing in ${app.label}", onClick = { vm.launchApp(pkg) })
-                Spacer(Modifier.width(10.dp))
+        if (ui.playing) {
+            val pkg = ui.playingApp
+            val label = pkg?.let { ui.appsByPkg[it]?.label }
+            if (pkg != null && label != null) {
+                PillButton("♪ Playing in ${label}", onClick = { vm.launchApp(pkg) })
+            } else {
+                PillButton("♪ Playing in the background", onClick = { vm.openAllApps(pickFavourites = false) })
             }
+            Spacer(Modifier.width(10.dp))
         }
         if (ui.pro) {
             PillButton("Profiles",{vm.show(Screen.PROFILES)})
