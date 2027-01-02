@@ -6,8 +6,23 @@ Android TV 8.0 or later, including Google TV devices and the NVIDIA Shield.
 Put your favourite apps first, browse the full app grid and choose from twelve themes.
 Use the dedicated Rows, Themes and Settings buttons to customise your home screen.
 Add only the rows you want, including YouTube recommendations with optional TizenTube playback.
+Search your apps and your rows' videos by typing or voice, and see at a glance when an app is
+still playing in the background.
 
 No sponsored rows, analytics or account required.
+
+## Search
+
+The **Search** button in the top bar opens a text box that also takes voice input on the remote.
+It matches app names and the titles and channels of every video currently on your rows; OK opens
+the app or plays the video, Back returns to the home screen.
+
+## Background playback
+
+Pressing Home does not stop a playing video: like any home screen, Calm Launcher leaves the app
+running in the background. While that happens, a **♪ Playing in …** chip appears in the top bar;
+OK opens the app again so you can pause or close it. When the launcher cannot tell which app it
+was, the chip says "Playing in the background" and opens All apps instead.
 
 ## Build the APK
 
@@ -82,7 +97,7 @@ Other devices may use a different launcher. Confirm that Calm opens from Apps be
 3. Press Home and select Calm Launcher if prompted.
 
 To restore the stock launcher, run `adb shell pm enable com.google.android.tvlauncher`.
-Leave `com.google.android.tvrecommendations` enabled so app rows can work.
+Leave `com.android.tvrecommendations` enabled so app rows can work.
 
 ## Rows
 
@@ -99,7 +114,11 @@ launcher does:
 - it sends YouTube the `android.media.tv.action.INITIALIZE_PROGRAMS` request at start, every 3 hours,
   whenever YouTube is updated, whenever you open *Add a row*, and when the YouTube row is empty;
 - it watches the system TV database and refreshes the row the moment YouTube writes new videos;
-- an empty YouTube row shows an **Ask YouTube again** button.
+- an empty YouTube row shows an **Ask again** button.
+
+The request is never sent while the screen is off: while the display is asleep it would start
+YouTube's process in the background overnight, and a background-started YouTube resumes its last
+playback session — the "a video is playing when I wake the TV" surprise.
 
 If the row still stays empty: open the YouTube app once (signed in) and come back, and check whether your device offers a YouTube channel under **Customize channels**. Some YouTube versions simply don't publish on some devices — that part is YouTube's decision.
 
@@ -130,6 +149,12 @@ starts Kodi and resumes playback. The password is stored only on your device.
 | Panels | Select | — | Close |
 | All apps, Themes | Open / select | App options | Home |
 
+## Credits & support
+
+Calm Launcher is completely vibe coded with AI. I take no credit for the code, and there is no support
+of any kind: the app is provided as-is, with no warranty, and nothing is promised to work on your
+device. Use at your own risk.
+
 ## Project layout
 
 ```
@@ -140,6 +165,6 @@ app/src/main/java/app/calmtv/launcher/
   data/TvRows.kt           reads channels / programs / Play Next; asks apps to publish
   data/Launch.kt           opens apps, videos (YouTube → TizenTube), Android settings
   data/Prefs.kt            settings in one SharedPreferences JSON blob
-  ui/                      Compose screens: Home, All apps, Themes, panels, components
+  ui/                      Compose screens: Home, All apps, Search, Themes, panels, components
 ```
 Dependencies: Jetpack Compose (ui + foundation), AndroidX core/activity/lifecycle, Coil for thumbnails.
