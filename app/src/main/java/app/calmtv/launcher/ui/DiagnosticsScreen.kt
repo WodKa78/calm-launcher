@@ -61,6 +61,22 @@ fun DiagnosticsScreen(ui: UiState, vm: LauncherViewModel, requestPermission: () 
                 }
             }
         }
+        // Live state of the "still playing" chip on the home screen.
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Txt("Background playback (the ♪ chip)", size = 15.sp, weight = FontWeight.SemiBold)
+                Line("Audio playing right now", if (ui.playing) "yes" else "no")
+                Line("App remembered as playing", ui.playingApp ?: "none")
+                Line("Home button service", if (ui.homeOverrideOn) "enabled" else "disabled")
+                Txt(
+                    "Play a video, press Home, then check this screen: audio should say yes within a few seconds.",
+                    size = 12.sp, color = p.muted, maxLines = 3,
+                )
+            }
+        }
         if (d == null) {
             item { Txt("Reading the TV database…", size = 14.sp, color = p.muted) }
             return@LazyColumn
