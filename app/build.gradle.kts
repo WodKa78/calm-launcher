@@ -36,9 +36,9 @@ android {
             create("calm") {
                 storeFile = file(keystorePath)
                 storeType = "PKCS12"
-                storePassword = "calmlauncher"
+                storePassword = System.getenv("SIGNING_KEYSTORE_PASSWORD") ?: "calmlauncher"
                 keyAlias = "calm"
-                keyPassword = "calmlauncher"
+                keyPassword = System.getenv("SIGNING_KEYSTORE_PASSWORD") ?: "calmlauncher"
             }
         }
     }
