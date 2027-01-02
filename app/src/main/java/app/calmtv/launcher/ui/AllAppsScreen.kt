@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,13 +145,6 @@ fun AppBannerTile(
                     weight = FontWeight.Medium,
                     color = if (moving) p.onAccent else p.text,
                 )
-            }
-        }
-        if (!moving && (custom != null || app.banner != null)) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Color.Black.copy(alpha=0.76f)).padding(horizontal=6.dp,vertical=3.dp),
-                contentAlignment=Alignment.Center) {
-                Txt(app.label,size=11.sp,weight=FontWeight.SemiBold,color=Color.White)
             }
         }
         if (favourite) {
