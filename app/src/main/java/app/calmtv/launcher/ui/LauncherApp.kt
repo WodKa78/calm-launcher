@@ -42,7 +42,7 @@ private val CalmScrolling = object : BringIntoViewSpec {
         return when {
             offset >= -tolerance && end <= containerSize + tolerance -> 0f
             size >= containerSize -> offset
-            offset < 0f -> offset - room
+            offset < 0 -> offset - room
             else -> end - containerSize + room
         }
     }
@@ -100,6 +100,7 @@ fun LauncherApp(
                     Screen.STUDIO, Screen.PROFILES -> Studio(ui,vm,promptText,ui.screen==Screen.PROFILES)
                     Screen.HOME -> HomeScreen(ui, vm)
                     Screen.APPS -> AllAppsScreen(ui, vm)
+                    Screen.SEARCH -> SearchScreen(ui, vm, promptText)
                     Screen.THEMES -> ThemesScreen(ui, vm, night)
                     Screen.ROWS -> RowsScreen(ui, vm)
                     Screen.SETTINGS -> SettingsScreen(ui, vm, makeDefault, openAccessibilitySettings, promptText, activateAmbient)
