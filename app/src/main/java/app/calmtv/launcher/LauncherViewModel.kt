@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -41,7 +44,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { STUDIO, PROFILES, HOME, APPS, SETTINGS, THEMES, ROWS, DIAGNOSTICS }
+enum class Screen { STUDIO, PROFILES, HOME, APPS, SETTINGS, THEMES, ROWS, DIAGNOSTICS, SEARCH }
 
 /** Where an app tile lives on the home screen; used for menus and for move mode. */
 enum class Area { FAVOURITES, APPS }
@@ -95,6 +98,12 @@ data class UiState(
     val lastNudgeAt: Long = 0L,
     /** Bumped to ask the home screen to put focus back on its first item. */
     val focusHomeToken: Int = 0,
+    /** The app currently playing media in the background, for the home screen chip (null = none). */
+    val playingApp: String? = null,
+    /** The search screen's query and its results. */
+    val searchQuery: String = "",
+    val searchApps: List<AppInfo> = emptyList(),
+    val searchVideos: List<Program> = emptyList(),
 ) {
     val appsByPkg: Map<String, AppInfo> by lazy { apps.associateBy { it.pkg } }
 
@@ -139,6 +148,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private fun screenOn(): Boolean =
         (getApplication<Application>().getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
+    /** The app that was in front last, as the Home button service saw it. */
+    private fun lastForegroundApp(): String? =
+        getApplication<Application>().getSharedPreferences(HomeOverrideService.BOOT_PREFS, Context.MODE_PRIVATE)
+            .getString(HomeOverrideService.KEY_LAST_APP, null)?.takeIf { it.isNotBlank() }
+
     init {
         viewModelScope.launch {
             prefs.settings.collect { s ->
@@ -171,6 +185,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         reloadApps()
         viewModelScope.launch { while(true) { delay(3600000L); backup() } }
+        // "Still playing" chip: while some app plays media in the background, name it on the home
+        // screen so it can't play invisibly (the Home button leaves backgrounded apps running).
+        viewModelScope.launch {
+            val am = getApplication<Application>().getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            while (true) {
+                val playing = screenOn() && runCatching {
+                    am.activePlaybackConfigurations.any {
+                        it.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED &&
+                            it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
+                    }
+                }.getOrDefault(false)
+                val pkg = if (playing) lastForegroundApp() else null
+                _ui.update { if (it.screen == Screen.HOME) it.copy(playingApp = pkg) else it }
+                delay(5000L)
+            }
+        }
 
         _ui.update { it.copy(versionName = runCatching { updater.currentVersionName() }.getOrDefault("?")) }
         if (BuildConfig.CHANNEL == "direct") viewModelScope.launch {
@@ -408,6 +438,20 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(lastNudgeAt = System.currentTimeMillis()) }
     }
 
+    /**
+     * Asks the app a row belongs to (re)publish its rows: YouTube for YouTube's own rows, the
+     * specific SmartTube build for SmartTube rows. Only while the screen is on.
+     */
+    fun nudgeRow(pkg: String) {
+        if (!screenOn()) return
+        if (pkg == Packages.YOUTUBE) {
+            nudgeYouTube(force = true)
+        } else {
+            lastSmartNudge = SystemClock.elapsedRealtime()
+            tv.requestPublish(pkg)
+        }
+    }
+
     fun openDiagnostics() {
         _ui.update { it.copy(screen = Screen.DIAGNOSTICS, overlay = null) }
         refreshDiagnostics()
@@ -511,15 +555,19 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { if (it.settings.profile != settings.profile || !it.pro) it else
                     it.copy(sourceStatus=status, rows=core+extra+suggestions(core+extra,settings)) }
             }
-            // An empty YouTube-source row used to re-ask YouTube and SmartTube to publish on every
-            // refresh, with no rate limit and also while the screen was off (which started their
-            // processes overnight). Only ask while the user is looking, and at most every 10 minutes.
-            if (screenOn() && contents.any { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }) {
-                nudgeYouTube()
+            // An empty YouTube-source row: ask exactly the app that owns the row to republish,
+            // only while the user is looking and at most every 10 minutes per app.
+            if (screenOn()) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastSmartNudge >= 10 * 60 * 1000L) {
-                    lastSmartNudge = now
-                    Packages.SMARTTUBE.forEach { tv.requestPublish(it) }
+                for (pkg in contents.filter { it.spec.pkg in Packages.YOUTUBE_SOURCES && it.programs.isEmpty() }
+                        .map { it.spec.pkg }.toSet()) {
+                    when {
+                        pkg == Packages.YOUTUBE -> nudgeYouTube()
+                        now - lastSmartNudge >= 10 * 60 * 1000L -> {
+                            lastSmartNudge = now
+                            tv.requestPublish(pkg)
+                        }
+                    }
                 }
             }
         }
@@ -572,6 +620,29 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun removeRow(key: String) {
         prefs.update { s -> s.copy(rows = s.rows.filterNot { it.key == key }) }
         closeOverlay()
+    }
+
+    // ---- search ------------------------------------------------------------------------------
+
+    fun openSearch() = _ui.update { it.copy(screen = Screen.SEARCH, overlay = null, pickFavourites = false) }
+
+    /** Matches app names and the videos on the current rows; results open straight from the search screen. */
+    fun search(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            _ui.update { it.copy(screen = Screen.SEARCH, overlay = null, pickFavourites = false,
+                searchQuery = "", searchApps = emptyList(), searchVideos = emptyList()) }
+            return
+        }
+        val state = _ui.value
+        val apps = state.orderedApps.filter { it.label.contains(q, ignoreCase = true) }
+        val videos = state.rows.asSequence().flatMap { it.programs }
+            .filter { it.title.contains(q, ignoreCase = true) || it.channel?.contains(q, ignoreCase = true) == true }
+            .distinctBy { videoKey(it) }
+            .take(40)
+            .toList()
+        _ui.update { it.copy(screen = Screen.SEARCH, overlay = null, pickFavourites = false,
+            searchQuery = q, searchApps = apps, searchVideos = videos) }
     }
 
     // ---- watch later ------------------------------------------------------------------------
