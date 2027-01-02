@@ -201,10 +201,19 @@ private fun TopBar(ui: UiState, vm: LauncherViewModel) {
             }
             else -> Unit
         }
+        // Another app is playing in the background: say so, and offer to jump to it.
+        ui.playingApp?.let { pkg ->
+            ui.appsByPkg[pkg]?.let { app ->
+                PillButton("♪ Playing in ${app.label}", onClick = { vm.launchApp(pkg) })
+                Spacer(Modifier.width(10.dp))
+            }
+        }
         if (ui.pro) {
             PillButton("Profiles",{vm.show(Screen.PROFILES)})
             Spacer(Modifier.width(10.dp))
         }
+        PillButton("Search", onClick = { vm.openSearch() })
+        Spacer(Modifier.width(10.dp))
         PillButton("Rows", onClick = { vm.show(Screen.ROWS) })
         Spacer(Modifier.width(10.dp))
         PillButton("Themes", onClick = { vm.show(Screen.THEMES) }, icon = { PaletteIcon(it, 15.dp) })
@@ -346,7 +355,7 @@ private fun ProgramRow(row: RowContent, ui: UiState, vm: LauncherViewModel, reme
                     size = 13.sp,
                     color = p.muted,
                 )
-                if (isYouTube) PillButton("Ask YouTube again", onClick = { vm.nudgeYouTube(force = true) })
+                if (isYouTube) PillButton("Ask again", onClick = { vm.nudgeRow(row.spec.pkg) })
                 PillButton("Why is it empty?", onClick = { vm.openDiagnostics() })
                 PillButton("Remove row", onClick = { vm.removeRow(row.spec.key) })
             }
