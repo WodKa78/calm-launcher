@@ -4,9 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.AudioPlaybackConfiguration
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -98,7 +96,9 @@ data class UiState(
     val lastNudgeAt: Long = 0L,
     /** Bumped to ask the home screen to put focus back on its first item. */
     val focusHomeToken: Int = 0,
-    /** The app currently playing media in the background, for the home screen chip (null = none). */
+    /** Some app is playing media in the background right now, for the home screen chip. */
+    val playing: Boolean = false,
+    /** The app that is playing, when the Home button service saw it come to the front (else null). */
     val playingApp: String? = null,
     /** The search screen's query and its results. */
     val searchQuery: String = "",
@@ -185,19 +185,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         reloadApps()
         viewModelScope.launch { while(true) { delay(3600000L); backup() } }
-        // "Still playing" chip: while some app plays media in the background, name it on the home
+        // "Still playing" chip: while some app plays media in the background, say so on the home
         // screen so it can't play invisibly (the Home button leaves backgrounded apps running).
         viewModelScope.launch {
             val am = getApplication<Application>().getSystemService(Context.AUDIO_SERVICE) as AudioManager
             while (true) {
-                val playing = screenOn() && runCatching {
-                    am.activePlaybackConfigurations.any {
-                        it.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED &&
-                            it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
-                    }
-                }.getOrDefault(false)
+                // isMusicActive: any app is playing on the music stream right now. Simple and
+                // reliable; no permission, no per-app playback details to interpret.
+                val playing = screenOn() && runCatching { am.isMusicActive }.getOrDefault(false)
                 val pkg = if (playing) lastForegroundApp() else null
-                _ui.update { if (it.screen == Screen.HOME) it.copy(playingApp = pkg) else it }
+                _ui.update { if (it.screen == Screen.HOME) it.copy(playing = playing, playingApp = pkg) else it }
                 delay(5000L)
             }
         }
