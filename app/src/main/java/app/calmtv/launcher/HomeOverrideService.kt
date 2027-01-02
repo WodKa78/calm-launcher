@@ -65,6 +65,8 @@ class HomeOverrideService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
+        // Remember the last app that came to the front: the home screen's "still playing" chip names it.
+        getSharedPreferences(BOOT_PREFS, MODE_PRIVATE).edit().putString(KEY_LAST_APP, pkg).apply()
         // Just updated: whatever screen Android shows next (the installer, or Settings that was open
         // before), bring Calm Launcher back once.
         val prefs = getSharedPreferences(BOOT_PREFS, MODE_PRIVATE)
@@ -95,6 +97,9 @@ class HomeOverrideService : AccessibilityService() {
     companion object {
         const val BOOT_PREFS = "calm_launcher_boot"
         const val KEY_RELAUNCH = "relaunch_after_update"
+
+        /** The last app that was in front (package name), for the launcher's "still playing" chip. */
+        const val KEY_LAST_APP = "last_foreground_app"
 
         /** System apps that are never treated as another launcher. */
         val NEVER_HOME = setOf(
